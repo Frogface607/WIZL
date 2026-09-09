@@ -1,6 +1,6 @@
 # WIZL Publish Queue
 
-Updated: July 21, 2026
+Updated: September 9, 2026
 Owner: Sergey
 Publishing: manual
 
@@ -23,11 +23,12 @@ These generated files are storyboards, not approved final posts. Their dimension
 
 | Priority | Asset | File | Gate |
 |---|---|---|---|
-| 1 | Meet WIZL | content/posts/2026-06-27-meet-wizl-carousel/ | Replace legacy scanner wording and approve the weasel character on every slide |
-| 2 | Read the Label | content/posts/2026-06-27-product-hook-scan-label/edit.mp4 | Blocked: the visual says "Scan what you got"; recut around a clear label and the current app |
-| 3 | The Lost Page | content/posts/2026-06-26-adventure-01-the-lost-page-at-the-night-market/edit.mp4 | Motion and format verified; approve character continuity and final caption |
-| 4 | THC Is Not The Whole Story | content/posts/2026-06-27-thc-not-whole-story-carousel/ | Tighten slide 3 to aroma-only wording, attach sources, and approve character continuity |
-| 5 | More Is Not Always More | content/posts/2026-06-26-wisdom-low-and-slow/card.png | Copy reviewed; manual visual approval required |
+| 1 | The Jar With No Name | content/posts/2026-09-09-adventure-the-jar-with-no-name/ | Eight-frame storyboard and continuity master generated; approve the visual canon and voice-over before motion |
+| 2 | Meet WIZL | content/posts/2026-06-27-meet-wizl-carousel/ | Replace legacy scanner wording and approve the weasel character on every slide |
+| 3 | Read the Label | content/posts/2026-06-27-product-hook-scan-label/edit.mp4 | Blocked: the visual says "Scan what you got"; recut around a clear label and the current app |
+| 4 | The Lost Page | content/posts/2026-06-26-adventure-01-the-lost-page-at-the-night-market/edit.mp4 | Motion and format verified; approve character continuity and final caption |
+| 5 | THC Is Not The Whole Story | content/posts/2026-06-27-thc-not-whole-story-carousel/ | Tighten slide 3 to aroma-only wording, attach sources, and approve character continuity |
+| 6 | More Is Not Always More | content/posts/2026-06-26-wisdom-low-and-slow/card.png | Copy reviewed; manual visual approval required |
 
 ## Waiting for Sergey
 
@@ -36,7 +37,7 @@ These generated files are storyboards, not approved final posts. Their dimension
 | Founder Episode 1 | Record direct-to-camera or voice track | Waiting |
 | HERO.MOV Founder cut | Exact approval phrase | Blocked by creative approval |
 | Official social links | Confirm final handles | Waiting |
-| Visual canon | Approve one master WIZL reference and one cat reference | Waiting |
+| Visual canon | Approve the September 9 WIZL continuity master and cat | Candidate ready |
 | Week-one recap | Real 24-hour and seven-day metrics | Waiting |
 
 ## Pre-publish check
