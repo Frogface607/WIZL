@@ -5,7 +5,7 @@ WIZL is a cannabis field guide and pocket companion for adults.
 The product combines:
 
 - The Book with more than 3,000 strain reference pages
-- a cautious AI label reader for clear package text and exact names
+- strain discovery by name, personal ratings, and optional photo lookup
 - private field notes, ratings, moods, favorites, and a personal taste trail
 - Ask WIZL for concise educational guidance
 - the WIZL character, lore, and serialized world
@@ -19,22 +19,21 @@ WIZL does not sell cannabis, arrange purchases, or claim that a flower photo can
 - Field-note storage: browser local storage on the current device
 - AI reads: five per device per day, with a best-effort server network limit
 - WIZL Club checkout: paused pending provider and compliance approval
-- Public venue atlas: paused pending listing and legal verification
+- Private Atlas: optional place names on device; there is no public shop directory
 
 ## Stack
 
 - Next.js 16, React 19, TypeScript, Tailwind CSS 4
-- Supabase for the strain-reference catalog
-- OpenAI Responses API for primary label reads
-- OpenRouter for fallback label reads and Ask WIZL
+- Bundled catalog: src/data/published-book.json preserves 3,123 published WIZL reference IDs. Search, journal, sitemap and strain pages need no database account, connection or env vars. The snapshot is served with the release; optional recovery tooling is not part of the build.
+- Direct OpenAI Responses API for Ask WIZL and optional AI lookups. Set the server-only OPENAI_API_KEY. OPENAI_CHAT_MODEL and OPENAI_SCAN_MODEL override the default gpt-4.1-mini.
 - Vercel for hosting and aggregate product analytics
 
 ## Local development
 
-1. Install dependencies with npm install.
-2. Add required local environment variables to .env.local.
+1. Install dependencies with npm ci.
+2. Only AI needs a server-side key in .env.local. Run npm run verify:book-data to validate the bundled catalog.
 3. Start with npm run dev.
-4. Run npm test and npm run lint before committing.
+4. Run npm run verify:journal (Node 22.6+), npm test and npm run lint before committing.
 5. Run npm run build for the production build.
 
 Open http://localhost:3000 after starting the development server.

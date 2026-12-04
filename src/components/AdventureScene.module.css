@@ -1,0 +1,34 @@
+.scene {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 12.5rem;
+  display: flex;
+  align-items: flex-end;
+  background: #172321;
+  border-radius: 6px;
+  border: 1px solid #597066;
+  text-align: start;
+  color: #fff9e8;
+}
+.art, .ink { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+.art { object-fit: cover; object-position: 50% 48%; }
+.scene[data-frame="canal"] .art { object-position: 50% 96%; }
+.ink { background: linear-gradient(83deg, #12201dfc 0%, #15211ee8 20%, #14201f94 50%, #12181d10 77%); }
+.copy { position: relative; max-width: 56%; padding: 1.25rem 0 1.4rem 1.25rem; }
+.place { display: inline-flex; align-items: center; gap: .3rem; color: #f8dba3; font-size: .72rem; font-weight: 650; line-height: 1.4; }
+.place svg { flex: none; }
+.title { margin: .38rem 0 0; font-size: 1.38rem; font-weight: 750; line-height: 1.28; overflow-wrap: anywhere; text-shadow: 0 1px 3px #15201f; }
+.seal { position: absolute; top: .7rem; right: .7rem; display: grid; place-items: center; width: 1.85rem; height: 1.85rem; color: #f7e5b9; background: #182520eb; border: 1px solid #ceba87; border-radius: 50%; transform: rotate(8deg); }
+.trail { position: absolute; bottom: 0; inset-inline: 0; height: 2px; overflow: hidden; }
+.trail::before { content: ""; display: block; width: 32%; height: 100%; background: #e3c680; }
+.scene[data-compact="true"] { min-height: 7.6rem; align-items: center; }
+.scene[data-compact="true"] .copy { padding: .8rem 0 .8rem .9rem; max-width: 53%; }
+.scene[data-compact="true"] .title { font-size: 1rem; }
+.scene[data-compact="true"] .art { left: auto; width: 64%; object-position: 50% 72%; }
+.scene[data-compact="true"] .ink { background: linear-gradient(90deg, #172321 25%, #172321fa 37%, #172321bc 49%, #17232120 68%); }
+.scene[data-compact="true"] .seal { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .trail::before { animation: travel 4s ease-in-out infinite alternate; }
+}
+@keyframes travel { to { transform: translateX(215%); } }

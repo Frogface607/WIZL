@@ -1,3 +1,4 @@
+import { extractOpenAIText } from "@/lib/openai-response";
 import { NextRequest, NextResponse } from "next/server";
 import {
   consumeRateLimit,
@@ -16,9 +17,9 @@ const MAX_DESCRIPTION_LENGTH = 1_000;
 let openAiBackoffUntil = 0;
 
 const SYSTEM_PROMPT = [
-  "You are WIZL, a cautious cannabis label reader and strain-reference guide for adults.",
+  "You are WIZL, a friendly strain-reference guide for adults.",
   "",
-  "Your job is label-assisted lookup, not visual cultivar identification.",
+  "Look up the name the user types. A typed strain name is sufficient. For photos use legible package text.",
   "- Read visible package, jar, or label text first.",
   "- A photo of flower alone cannot prove a strain name, genetics, type, THC, CBD, effects, or quality.",
   "- If no identifying name or legible label is present, return name Unidentified flower, type unknown, confidence low, and Unknown for THC/CBD.",
@@ -70,13 +71,10 @@ const LANGUAGE_MAP: Record<string, string> = {
   th: "Thai",
 };
 
-type ScanProvider = "openai" | "openrouter";
-
 type ProviderResponse = {
   ok: boolean;
   status: number;
   text: string;
-  error: string;
 };
 
 export async function POST(request: NextRequest) {
@@ -152,73 +150,25 @@ export async function POST(request: NextRequest) {
     }
 
     const language =
-      LANGUAGE_MAP[typeof locale === "string" ? locale : ""] || "English";
-    const preferredProvider =
-      process.env.WIZL_SCAN_PROVIDER === "openrouter"
-        ? "openrouter"
-        : "openai";
-    const providers: ScanProvider[] =
-      preferredProvider === "openrouter"
-        ? ["openrouter", "openai"]
-        : ["openai", "openrouter"];
-
-    for (const provider of providers) {
-      let response: ProviderResponse | null = null;
-
-      if (
-        provider === "openai" &&
-        process.env.OPENAI_API_KEY &&
-        Date.now() >= openAiBackoffUntil
-      ) {
-        response = await callOpenAI({
-          image: cleanImage || undefined,
-          description: cleanDescription,
-          language,
-        });
-        if (response.status === 429) {
-          openAiBackoffUntil = Date.now() + OPENAI_BACKOFF_MS;
-        }
-      }
-
-      if (provider === "openrouter" && process.env.OPENROUTER_API_KEY) {
-        response = await callOpenRouter({
-          image: cleanImage || undefined,
-          description: cleanDescription,
-          language,
-        });
-      }
-
-      if (!response) continue;
-
-      if (!response.ok) {
-        console.error(
-          `WIZL scan provider ${provider} failed:`,
-          response.status,
-          response.error.slice(0, 300),
-        );
-        continue;
-      }
-
-      try {
-        const parsed = parseStructuredText(response.text);
-        const result = normalizeResult(parsed, provider, language);
+      locale === "th" ? LANGUAGE_MAP.th : LANGUAGE_MAP.en;
+    if (process.env.OPENAI_API_KEY && Date.now() >= openAiBackoffUntil) {
+      const response = await callOpenAI({ image: cleanImage || undefined, description: cleanDescription, language });
+      if (response.ok) {
+        const result = normalizeResult(parseStructuredText(response.text), language);
         return withRateHeaders(NextResponse.json(result), rate);
-      } catch (error) {
-        console.error(
-          `WIZL scan provider ${provider} returned invalid JSON:`,
-          error instanceof Error ? error.message : error,
-        );
       }
+      if (response.status === 429) openAiBackoffUntil = Date.now() + OPENAI_BACKOFF_MS;
+      console.error("OpenAI lookup failed", response.status);
     }
 
     return withRateHeaders(
-      NextResponse.json(buildFallbackResult()),
+      NextResponse.json(buildFallbackResult(), { status: 503 }),
       rate,
     );
-  } catch (error) {
-    console.error("Scan error:", error);
+  } catch {
+    console.error("AI lookup unavailable");
     return withRateHeaders(
-      NextResponse.json(buildFallbackResult()),
+      NextResponse.json(buildFallbackResult(), { status: 503 }),
       rate,
     );
   }
@@ -248,7 +198,7 @@ async function callOpenAI({
     content.push({
       type: "input_text",
       text:
-        "Look up this explicit printed strain or product name, or analyze these package clues: " +
+        "Look up this strain name or use the supplied package clues: " +
         description,
     });
   }
@@ -286,7 +236,6 @@ async function callOpenAI({
       ok: false,
       status: response.status,
       text: "",
-      error: safeProviderError(raw),
     };
   }
 
@@ -295,112 +244,12 @@ async function callOpenAI({
       ok: true,
       status: response.status,
       text: extractOpenAIText(JSON.parse(raw)),
-      error: "",
     };
   } catch {
     return {
       ok: false,
       status: 502,
       text: "",
-      error: "OpenAI returned unreadable JSON.",
-    };
-  }
-}
-
-async function callOpenRouter({
-  image,
-  description,
-  language,
-}: {
-  image?: string;
-  description: string;
-  language: string;
-}): Promise<ProviderResponse> {
-  const userContent: Array<
-    | { type: "text"; text: string }
-    | { type: "image_url"; image_url: { url: string } }
-  > = [];
-
-  if (image) {
-    userContent.push({
-      type: "text",
-      text: "Read identifying text from this label or package. If it is only a flower photo or the identifying text is unclear, return Unidentified flower instead of guessing.",
-    });
-    userContent.push({
-      type: "image_url",
-      image_url: { url: image },
-    });
-  } else {
-    userContent.push({
-      type: "text",
-      text:
-        "Look up this explicit printed strain or product name, or analyze these package clues: " +
-        description,
-    });
-  }
-
-  const response = await fetch(
-    "https://openrouter.ai/api/v1/chat/completions",
-    {
-      method: "POST",
-      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
-      headers: {
-        Authorization: "Bearer " + process.env.OPENROUTER_API_KEY,
-        "Content-Type": "application/json",
-        "HTTP-Referer": "https://wizl.space",
-        "X-Title": "WIZL Label Reader",
-      },
-      body: JSON.stringify({
-        model:
-          process.env.OPENROUTER_SCAN_MODEL || "google/gemini-2.5-flash",
-        messages: [
-          {
-            role: "system",
-            content:
-              SYSTEM_PROMPT +
-              `\n\nWrite descriptive text and list values in ${language}. Keep official strain names unchanged.`,
-          },
-          { role: "user", content: userContent },
-        ],
-        response_format: {
-          type: "json_schema",
-          json_schema: {
-            name: "wizl_label_read",
-            strict: true,
-            schema: RESULT_SCHEMA,
-          },
-        },
-        provider: { require_parameters: true },
-        max_tokens: 1_500,
-        temperature: 0.1,
-      }),
-    },
-  );
-
-  const raw = await response.text();
-
-  if (!response.ok) {
-    return {
-      ok: false,
-      status: response.status,
-      text: "",
-      error: safeProviderError(raw),
-    };
-  }
-
-  try {
-    return {
-      ok: true,
-      status: response.status,
-      text: extractOpenRouterText(JSON.parse(raw)),
-      error: "",
-    };
-  } catch {
-    return {
-      ok: false,
-      status: 502,
-      text: "",
-      error: "OpenRouter returned unreadable JSON.",
     };
   }
 }
@@ -421,76 +270,20 @@ function withRateHeaders(
   return response;
 }
 
-function extractOpenAIText(data: unknown): string {
-  if (!data || typeof data !== "object") return "";
-  const root = data as Record<string, unknown>;
-  if (typeof root.output_text === "string") {
-    return root.output_text.trim();
-  }
-
-  const chunks: string[] = [];
-  const output = root.output;
-
-  if (Array.isArray(output)) {
-    for (const item of output) {
-      if (!item || typeof item !== "object") continue;
-      const itemContent = (item as Record<string, unknown>).content;
-      if (!Array.isArray(itemContent)) continue;
-
-      for (const block of itemContent) {
-        if (!block || typeof block !== "object") continue;
-        const text = (block as Record<string, unknown>).text;
-        if (typeof text === "string") chunks.push(text);
-      }
-    }
-  }
-
-  return chunks.join("\n").trim();
-}
-
-function extractOpenRouterText(data: unknown): string {
-  if (!data || typeof data !== "object") return "";
-  const root = data as Record<string, unknown>;
-  const choices = root.choices;
-
-  if (!Array.isArray(choices) || !choices[0] || typeof choices[0] !== "object") {
-    return "";
-  }
-
-  const message = (choices[0] as Record<string, unknown>).message;
-  if (!message || typeof message !== "object") return "";
-  const content = (message as Record<string, unknown>).content;
-
-  if (typeof content === "string") return content.trim();
-  if (!Array.isArray(content)) return "";
-
-  return content
-    .map((part) =>
-      part && typeof part === "object" &&
-      typeof (part as Record<string, unknown>).text === "string"
-        ? String((part as Record<string, unknown>).text)
-        : "",
-    )
-    .filter(Boolean)
-    .join("\n")
-    .trim();
-}
-
 function parseStructuredText(text: string): Record<string, unknown> {
-  if (!text) throw new Error("Empty structured response.");
-
-  try {
-    return JSON.parse(text) as Record<string, unknown>;
-  } catch {
-    const match = text.match(/\{[\s\S]*\}/);
-    if (!match) throw new Error("No JSON object found.");
-    return JSON.parse(match[0]) as Record<string, unknown>;
+  const parsed: unknown = JSON.parse(text);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Invalid lookup response");
+  const value = parsed as Record<string, unknown>;
+  if (typeof value.name !== "string" || !value.name.trim() ||
+      typeof value.type !== "string" || !["sativa", "indica", "hybrid", "unknown"].includes(value.type) ||
+      typeof value.confidence !== "string" || !["low", "medium", "high"].includes(value.confidence)) {
+    throw new Error("Incomplete lookup response");
   }
+  return value;
 }
 
 function normalizeResult(
   input: Record<string, unknown>,
-  provider: ScanProvider,
   language: string,
 ) {
   const allowedTypes = new Set(["sativa", "indica", "hybrid", "unknown"]);
@@ -554,12 +347,12 @@ function normalizeResult(
           ? "ลองใช้ฉลากที่ชัดขึ้นหรือพิมพ์ชื่อบนฉลากให้ตรง"
           : "เปรียบเทียบผู้ผลิต แบตช์ ฉลากบรรจุภัณฑ์ และบันทึกของคุณเอง"
         : unknown
-          ? "Try a clearer label or enter the exact printed name."
+          ? "Try a clearer label or enter the strain name."
           : "Compare the producer, batch, package label, and your own field notes.",
     similar_strains: unknown
       ? []
       : cleanList(input.similar_strains, 4),
-    _provider: provider,
+    _provider: "openai",
   };
 }
 
@@ -587,7 +380,7 @@ function buildReferenceDescription({
   }
 
   if (unknown) {
-    return "WIZL could not find enough identifying text. Use a clear package label or enter the exact printed name.";
+    return "WIZL could not find enough identifying text. Use a clear package label or enter the strain name.";
   }
 
   const aromaText = flavors.length > 0 ? flavors.join(", ") : "varied aromas";
@@ -604,12 +397,6 @@ function stripCitations(input: string): string {
     .trim();
 }
 
-function safeProviderError(input: string): string {
-  return input
-    .replace(/sk-[A-Za-z0-9_-]+/g, "[redacted]")
-    .slice(0, 500);
-}
-
 function buildFallbackResult() {
   return {
     name: "Unidentified item",
@@ -620,8 +407,8 @@ function buildFallbackResult() {
     effects: [],
     flavors: [],
     description:
-      "The AI label reader is temporarily unavailable. WIZL will not guess identity or potency from appearance.",
-    best_for: "Search The Book by the exact printed strain name.",
+      "AI lookup is temporarily unavailable. WIZL will not guess identity or potency from appearance.",
+    best_for: "Search The Book by name.",
     similar_strains: [],
     _demo: true,
   };

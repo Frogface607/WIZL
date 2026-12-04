@@ -1,12 +1,12 @@
-const baseUrl = (process.env.LAUNCH_BASE_URL || "https://wizl.space").replace(/\/$/, "");
+const baseUrl = (process.env.LAUNCH_BASE_URL || "http://127.0.0.1:3000").replace(/\/$/, "");
 const timeoutMs = Number(process.env.LAUNCH_SMOKE_TIMEOUT_MS || 60000);
 
 const pageChecks = [
-  { path: "/en", mustInclude: ["Read the label. Remember the experience."], mustExclude: ["Find cannabis shops", "GB"] },
-  { path: "/en/scan", mustInclude: ["WIZL Label Reader", "flower photo alone cannot prove identity or potency"] },
+  { path: "/en", mustInclude: ["What strain did you try?", "Try Gelato or OG Kush"], mustExclude: ["Find cannabis shops", "GB"] },
+  { path: "/en/scan", mustInclude: ["Explore with WIZL", "flower photo alone cannot prove identity or potency"] },
   { path: "/en/strains", mustInclude: ["The Book"] },
-  { path: "/en/map", mustInclude: ["The map is being re-verified."], mustExclude: ["Find cannabis shops nearby"] },
-  { path: "/en/checkin", mustInclude: ["New field note"] },
+  { path: "/en/map", mustInclude: ["My places"], mustExclude: ["Find cannabis shops nearby"] },
+  { path: "/en/checkin", mustInclude: ["New check-in"] },
   { path: "/en/profile", mustInclude: ["Your field notes stay in this browser"] },
   { path: "/en/pro", mustInclude: ["Payments are paused"], mustExclude: ["Join Club - $4.20"] },
   { path: "/en/about", mustInclude: ["Hello world.", "This time, WIZL is going into the world."] },
@@ -134,29 +134,34 @@ async function scan(description) {
   return { status: response.status, data };
 }
 
-const firstScan = await scan("Exact printed strain name: Cherry King.");
-const secondScan = await scan("Exact printed strain name: Gelato.");
+async function checkLiveAi() {
+  const firstScan = await scan("Cherry King");
+  const secondScan = await scan("Gelato");
 
-const firstName = firstScan.data?.name || "";
-const secondName = secondScan.data?.name || "";
-const scanOk =
-  firstScan.status === 200 &&
-  secondScan.status === 200 &&
-  firstName &&
-  secondName &&
-  firstName.toLowerCase().includes("cherry king") &&
-  secondName.toLowerCase().includes("gelato") &&
-  firstName !== secondName &&
-  !firstScan.data?._demo &&
-  !secondScan.data?._demo;
+  const firstName = firstScan.data?.name || "";
+  const secondName = secondScan.data?.name || "";
+  const scanOk =
+    firstScan.status === 200 &&
+    secondScan.status === 200 &&
+    firstName &&
+    secondName &&
+    firstName.toLowerCase().includes("cherry king") &&
+    secondName.toLowerCase().includes("gelato") &&
+    firstName !== secondName &&
+    !firstScan.data?._demo &&
+    !secondScan.data?._demo;
 
-if (!scanOk) {
-  fail(
-    `BAD scan smoke: first=${firstScan.status}/${firstName || "missing"} demo=${Boolean(firstScan.data?._demo)}; second=${secondScan.status}/${secondName || "missing"} demo=${Boolean(secondScan.data?._demo)}`
-  );
-} else {
-  console.log(`OK scan smoke: ${firstName} -> ${secondName}`);
+  if (!scanOk) {
+    fail(
+      `BAD scan smoke: first=${firstScan.status}/${firstName || "missing"} demo=${Boolean(firstScan.data?._demo)}; second=${secondScan.status}/${secondName || "missing"} demo=${Boolean(secondScan.data?._demo)}`
+    );
+  } else {
+    console.log(`OK scan smoke: ${firstName} -> ${secondName}`);
+  }
 }
+
+if (process.env.LAUNCH_SMOKE_LIVE_AI === "1") await checkLiveAi();
+else console.log("SKIP live AI calls (not requested).");
 
 if (process.exitCode) {
   console.error("Launch smoke failed.");

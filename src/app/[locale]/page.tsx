@@ -1,14 +1,20 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Link } from "@/i18n/navigation";
+import { useState } from "react";
+import { findStrainByName } from "@/lib/strains-db";
+import { Link, useRouter } from "@/i18n/navigation";
 import AskWizl from "@/components/AskWizl";
-import { BookOpen, NotebookPen, ScanLine } from "lucide-react";
+import { BookOpen, NotebookPen, Camera, Search } from "lucide-react";
 import { trackEvent } from "@/lib/analytics";
 
 export default function Home() {
   const t = useTranslations();
   const home = useTranslations("home");
+
+  const router = useRouter();
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState(false);
 
   return (
     <div className="max-w-lg mx-auto pb-24 overflow-x-visible">
@@ -39,7 +45,7 @@ export default function Home() {
         <img
           src="/hero-wizl.webp"
           alt="WIZL the weasel wizard with his magic Book"
-          className="w-[91%] max-w-[442px] h-auto block mx-auto select-none relative z-0"
+          className="w-[45%] max-w-[190px] h-auto block mx-auto select-none relative z-0"
           draggable={false}
         />
 
@@ -53,21 +59,31 @@ export default function Home() {
         </div>
 
         <div className="px-4 pb-4 pt-4 relative z-10">
-          <Link
-            href="/scan"
-            onClick={() => trackEvent("home_primary_cta_clicked", { destination: "scan" })}
-            className="inline-flex items-center gap-2.5 px-9 py-3 rounded-2xl bg-accent-neon text-black font-bold text-base hover:brightness-110 transition-all"
-            style={{ boxShadow: "0 0 24px rgba(153,247,136,0.3)" }}
-          >
-            <ScanLine className="w-5 h-5" />
-            {t("brand.slogan")}
-          </Link>
+          <form className="flex gap-2" onSubmit={async (event) => {
+            event.preventDefault();
+            const name = query.trim();
+            if (!name || busy) return;
+            setBusy(true);
+            try {
+              const strain = await findStrainByName(name).catch(() => null);
+              trackEvent("strain_search_submitted", { surface: "home", query_length: name.length });
+              router.push(strain ? "/strains/" + encodeURIComponent(strain.id) : { pathname: "/strains", query: { q: name } });
+            } finally { setBusy(false); }
+          }}>
+            <input type="search" maxLength={120} required value={query} onChange={(e) => setQuery(e.target.value)}
+              placeholder={t("scan.searchPlaceholder")} aria-label={t("scan.searchByName")}
+              className="min-w-0 flex-1 rounded-xl bg-bg-card border border-border px-3 py-3 text-sm" />
+            <button type="submit" disabled={!query.trim() || busy}
+              className="flex items-center gap-2 bg-accent-green text-black font-bold px-4 rounded-xl disabled:opacity-60">
+              <Search className="w-4 h-4" />{busy ? "..." : t("scan.searchButton")}
+            </button>
+          </form>
         </div>
       </section>
 
       <section className="grid grid-cols-3 gap-2 px-4 pt-3">
         {[
-          { href: "/scan" as const, icon: ScanLine, label: home("readLabel"), sub: home("labelClues"), destination: "scan" },
+          { href: "/scan#photo" as const, icon: Camera, label: home("readLabel"), sub: home("labelClues"), destination: "scan" },
           { href: "/strains" as const, icon: BookOpen, label: home("bookLabel"), sub: "3,000+", destination: "book" },
           { href: "/checkin" as const, icon: NotebookPen, label: home("logLabel"), sub: home("fieldNotes"), destination: "log" },
         ].map((item) => (

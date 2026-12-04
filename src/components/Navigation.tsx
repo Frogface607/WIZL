@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { Link, usePathname } from "@/i18n/navigation";
-import { Home, BookOpen, NotebookPen, User, ScanLine } from "lucide-react";
+import { Home, BookOpen, NotebookPen, User, Search } from "lucide-react";
 
 export default function Navigation() {
   const t = useTranslations("nav");
@@ -11,8 +11,8 @@ export default function Navigation() {
   const navItems = [
     { href: "/" as const, icon: Home, label: t("home") },
     { href: "/strains" as const, icon: BookOpen, label: t("book") },
-    { href: "/scan" as const, icon: null, label: t("scan") },
     { href: "/checkin" as const, icon: NotebookPen, label: t("journal") },
+    { href: "/scan" as const, icon: Search, label: t("scan") },
     { href: "/profile" as const, icon: User, label: t("profile") },
   ];
 
@@ -22,7 +22,7 @@ export default function Navigation() {
         <div className="max-w-lg mx-auto flex items-center justify-around py-2 px-4">
           {navItems.map((item) => {
             const isActive = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-            const isScan = item.href === "/scan";
+            const isCheckin = item.href === "/checkin";
             const Icon = item.icon;
 
             return (
@@ -34,8 +34,8 @@ export default function Navigation() {
                   (isActive ? "text-accent-green" : "text-text-muted hover:text-text-secondary")
                 }
               >
-                <span className={isScan ? "bg-accent-green text-black w-10 h-10 rounded-full flex items-center justify-center -mt-5 shadow-lg" : ""}>
-                  {isScan ? <ScanLine className="w-5 h-5" /> : Icon && <Icon className="w-5 h-5" />}
+                <span className={isCheckin ? "bg-accent-green text-black w-10 h-10 rounded-full flex items-center justify-center -mt-5 shadow-lg" : ""}>
+                  <Icon className="w-5 h-5" />
                 </span>
                 <span className="text-[10px] font-medium">{item.label}</span>
               </Link>

@@ -1,7 +1,7 @@
 {
-  "name": "WIZL ? Cannabis Field Guide",
+  "name": "WIZL - Strain Journal",
   "short_name": "WIZL",
-  "description": "Read the label. Remember the experience. 3,000+ strain references and private field notes.",
+  "description": "Find strains, rate your experience, and revisit your private check-ins.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#080c08",

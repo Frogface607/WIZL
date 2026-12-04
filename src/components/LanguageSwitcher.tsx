@@ -16,18 +16,16 @@ export default function LanguageSwitcher() {
   const router = useRouter();
   const pathname = usePathname();
 
-  const nextLocale = () => {
-    const idx = routing.locales.indexOf(locale as "en" | "th");
-    return routing.locales[(idx + 1) % routing.locales.length];
-  };
+  const idx = routing.locales.findIndex(code => code === locale);
+  const nextLocale = routing.locales[(idx + 1) % routing.locales.length];
   const flag = flagIcons[locale] || flagIcons.en;
 
   return (
     <button
-      onClick={() => router.replace(pathname, { locale: nextLocale() })}
+      onClick={() => router.replace(pathname + window.location.search + window.location.hash, { locale: nextLocale })}
       className="w-8 h-8 rounded-full bg-bg-card border border-border flex items-center justify-center overflow-hidden hover:bg-bg-card-hover transition-all"
-      title={t("switchLanguage", { language: flag.label })}
-      aria-label={t("switchLanguage", { language: flag.label })}
+      title={t("switchLanguage", { language: flagIcons[nextLocale].label })}
+      aria-label={t("switchLanguage", { language: flagIcons[nextLocale].label })}
     >
       <Image
         src={flag.src}

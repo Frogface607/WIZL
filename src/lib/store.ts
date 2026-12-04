@@ -1,4 +1,4 @@
-import { Strain } from "@/types";
+import type { Strain } from "@/types";
 
 // ── Types ──
 export interface UserCheckin {
@@ -208,14 +208,23 @@ function getDefaultData(): UserData {
 }
 
 export function getUserData(): UserData {
-  if (typeof window === "undefined") return getDefaultData();
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return getDefaultData();
-    return { ...getDefaultData(), ...JSON.parse(raw) };
+    return readStoredUserData();
   } catch {
     return getDefaultData();
   }
+}
+
+// Transfers must fail closed instead of replacing an unreadable journal with defaults.
+export function readStoredUserData(): UserData {
+  if (typeof window === "undefined") return getDefaultData();
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (raw === null) return getDefaultData();
+  const saved = JSON.parse(raw);
+  if (!saved || !Array.isArray(saved.checkins)) throw new Error("invalidStorage");
+  const data = { ...getDefaultData(), ...saved };
+  if (!Array.isArray(data.favorites) || !Array.isArray(data.wishlist)) throw new Error("invalidStorage");
+  return data;
 }
 
 export function saveUserData(data: UserData): void {
@@ -224,14 +233,33 @@ export function saveUserData(data: UserData): void {
 }
 
 // ── Actions ──
+export type CheckinStrain = Pick<Strain, "id" | "name" | "image"> & { type: Strain["type"] | "unknown" };
+
+export function getSavedPlaces(entries: UserCheckin[]) {
+  const places = new Map<string, { name: string; count: number; lastVisit: string; entries: UserCheckin[] }>();
+  for (const entry of entries) {
+    const name = entry.shopName?.trim().replace(/\s+/g, " ");
+    if (!name) continue;
+    const key = name.toLowerCase();
+    const place = places.get(key);
+    if (!place) places.set(key, { name, count: 1, lastVisit: entry.createdAt, entries: [entry] });
+    else {
+      place.count++;
+      place.entries.push(entry);
+      if (entry.createdAt > place.lastVisit) { place.lastVisit = entry.createdAt; place.name = name; }
+    }
+  }
+  return Array.from(places.values()).sort((a, b) => b.lastVisit.localeCompare(a.lastVisit));
+}
+
 export function addCheckin(
-  strain: Strain,
+  strain: CheckinStrain,
   rating: number,
   mood: string,
   review: string,
-  shop?: { id: string; name: string }
+  shop?: { id?: string; name: string }
 ): { data: UserData; newAchievements: Achievement[] } {
-  const data = getUserData();
+  const data = readStoredUserData();
   const oldUnlocked = getUnlockedAchievements(data);
 
   const checkin: UserCheckin = {
@@ -244,7 +272,7 @@ export function addCheckin(
     mood,
     review,
     createdAt: new Date().toISOString(),
-    ...(shop ? { shopId: shop.id, shopName: shop.name } : {}),
+    ...(shop?.name.trim() ? { shopName: shop.name.trim().replace(/\s+/g, " ").slice(0, 100), ...(shop.id ? { shopId: shop.id } : {}) } : {}),
   };
 
   data.checkins.unshift(checkin);
@@ -259,7 +287,7 @@ export function addCheckin(
 }
 
 export function toggleFavorite(strainId: string): UserData {
-  const data = getUserData();
+  const data = readStoredUserData();
   const idx = data.favorites.indexOf(strainId);
   if (idx === -1) {
     data.favorites.push(strainId);
@@ -271,7 +299,7 @@ export function toggleFavorite(strainId: string): UserData {
 }
 
 export function incrementScans(): { allowed: boolean; data: UserData } {
-  const data = getUserData();
+  const data = readStoredUserData();
   const today = new Date().toISOString().split("T")[0];
 
   if (data.scansDate !== today) {
@@ -299,7 +327,7 @@ export function getUniqueStrainCount(data: UserData): number {
 }
 
 export function toggleWishlist(strainId: string): UserData {
-  const data = getUserData();
+  const data = readStoredUserData();
   const idx = data.wishlist.indexOf(strainId);
   if (idx === -1) {
     data.wishlist.push(strainId);
@@ -319,6 +347,25 @@ export interface TasteProfile {
   totalUnique: number;
 }
 
+export function getFlavorInsight(checkins: UserCheckin[], catalog: Strain[]) {
+  const byId = new Map(catalog.map(s => [s.id, s]));
+  const seen = new Set<string>();
+  const flavors = new Map<string, number>();
+  let highRated = 0;
+  for (const entry of checkins) {
+    const strain = byId.get(entry.strainId);
+    if (!strain || seen.has(strain.id)) continue;
+    seen.add(strain.id); // Journal entries are newest first; the latest rating wins.
+    if (entry.rating < 4 || !strain.flavors.length) continue;
+    highRated++;
+    for (const f of new Set(strain.flavors.map(f => f.trim().toLowerCase()).filter(Boolean))) {
+      flavors.set(f, (flavors.get(f) ?? 0) + 1);
+    }
+  }
+  const top = [...flavors].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+  return seen.size >= 3 && top && top[1] >= 2 ? { flavor: top[0], count: top[1], total: highRated } : null;
+}
+
 export function getTasteProfile(data: UserData, allStrains: Strain[]): TasteProfile {
   const checkins = data.checkins;
   if (checkins.length === 0) {
@@ -327,7 +374,7 @@ export function getTasteProfile(data: UserData, allStrains: Strain[]): TasteProf
 
   // Favorite type
   const typeCounts: Record<string, number> = {};
-  checkins.forEach((c) => { typeCounts[c.strainType] = (typeCounts[c.strainType] || 0) + 1; });
+  checkins.filter((c) => c.strainType !== "unknown").forEach((c) => { typeCounts[c.strainType] = (typeCounts[c.strainType] || 0) + 1; });
   const topType = Object.entries(typeCounts).sort((a, b) => b[1] - a[1])[0];
   const favoriteType = topType ? { type: topType[0], pct: Math.round((topType[1] / checkins.length) * 100) } : null;
 

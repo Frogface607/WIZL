@@ -1,10 +1,40 @@
 # WIZL Launch Readiness
 
-Updated: July 21, 2026
-Status: local release candidate verified; production deployment pending
+Updated: December 2, 2026
+Status: local web release candidate verified on Next.js 16.4.6; not deployed
 Launch type: founder-led organic soft launch
 
-## Verdict
+## Product sprints
+
+1. Journal continuity: Profile can search the whole journal and export or restore a local file, including older unversioned exports. Restore previews additions, keeps the device copy on ID collisions, and leaves quotas and paid flags alone. Six zero-network regression cases pass via `npm run verify:journal`.
+2. Service failure: missing key, sequential names, invalid upstream output, connection failure and network rate limiting are covered by handler checks using synthetic responses. Manual check-in is available from the failed lookup without retyping the name; an unidentified photo never becomes a named check-in by itself. A blocked catalog chunk no longer traps check-in in a loading state.
+3. Release validation: a clean install, unit tests, lint, production build, HTTP smoke and two browser journeys passed locally. See the December evidence below.
+
+The HTTP smoke script defaults to loopback. Live, potentially billable lookups run only with explicit `LAUNCH_SMOKE_LIVE_AI=1`. Production deployment is a separate decision.
+
+To repeat the browser check against a running local production build, run `python scripts/verify-release-browser.py --base http://127.0.0.1:3000 --channel chrome` (substitute the port used by the server). The script intercepts AI calls and blocks external browser traffic. It never starts a server or installs browsers.
+
+## Local release evidence (December 2, 2026)
+
+- Locked install (`npm ci`), all 15 Vitest tests, ESLint, TypeScript and the production build passed without Supabase. The build pre-rendered 73 pages; other strain details render on demand. Both locale sitemaps list 3,129 detail URLs each, and the non-prebuilt Thai Piña Colada detail returned HTTP 200.
+- The six journal regression cases and the Book data verifier passed. HTTP smoke passed on loopback for 11 routes, the retired Russian locale redirect and the disabled checkout. No live AI calls were made during this release check.
+- Chrome passed at 1440x900 (English desktop) and 390x844 (Thai mobile emulation): age gate, named search, check-in with a place, persisted note after reload, private Atlas, chat draft and manual check-in during AI failure. A real journal download restored in a fresh browser context; cancelling did not merge, and importing twice did not duplicate entries. Switching locale preserved the lookup query and hash.
+- Dependency audit at verification: zero reported production vulnerabilities (`npm audit --omit=dev`). The full audit still reports 11 high and 11 moderate findings in development tooling. Keep dev and Studio servers private and address their dependency upgrades separately.
+- Boundaries: this is not a physical iOS/Safari, hosting/CDN or live provider test. The core flow supports EN and TH; archive descriptions and some supporting pages remain English. Journal data is local and exported backups are plaintext files.
+
+## December relaunch review
+
+- Start with a strain name. An exact Book hit opens its reference; a miss keeps the name for a personal check-in or an optional AI lookup. A package photo is optional.
+- A check-in is a private journal entry on this device, not a public review. Custom names and repeat visits keep their rating, mood and note. There is no account recovery, public venue feed or cloud journal sync in this release.
+- The chat and scanner call OpenAI directly. A previous local check exercised Cherry King immediately followed by Gelato against the live API. This release run used synthetic provider responses; it did not recheck quota or live availability.
+- Recovered all 3,123 published strain IDs (2,530 distinct display names) from WIZL's own rendered English pages. With six local-only IDs the bundled Book has 3,129 entries. Core search, detail pages and both sitemaps now use the same local snapshot. This is not a database or user-data backup. Stale Supabase environment settings are ignored.
+- Some seed profiles use defaults, not measurements (scripts/strain-expansion/mega-gen.mjs). Removed numeric potency and the highest-THC sort from the catalog cards, and removed the dominant-terpene badge from strain details. Audit generated descriptions before promoting individual profiles as authoritative.
+- Journal taste insight requires three distinct catalog entries. It counts a flavor at most once per strain, uses the latest rating, and only surfaces a shared flavor across at least two highly rated entries with flavor data.
+- Private Atlas groups repeat visits by the place a person typed on device and links to Google Maps only on request. No public listing, operator access, payment or automatic location capture.
+- Verified with network requests disabled: all published IDs available, 3,129 detail links per locale, percent-encoded slug lookup, ambiguous-name selection, repeat places and no-place check-ins.
+- The local web release gate passed. A production rollout, hosting smoke check and any live provider call require a separate decision.
+
+## July verdict (historical)
 
 WIZL has a real product heart and a memorable world. The current build is ready for a controlled founder-led soft launch after production smoke testing. It is not ready for a large paid or commercial launch, and scanner promotion still requires real-label QA.
 

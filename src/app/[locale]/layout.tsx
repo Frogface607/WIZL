@@ -21,10 +21,10 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://wizl.space"),
   title: "WIZL | Cannabis Field Guide and Private Journal",
   description:
-    "Read cannabis package labels, explore 3,000+ strain references, and keep private field notes with WIZL.",
+    "Find a strain by name, rate your experience, and revisit your check-ins with WIZL.",
   keywords: [
     "cannabis field guide",
-    "cannabis label reader",
+    "strain check-ins",
     "strain reference",
     "private cannabis journal",
     "field notes",
@@ -32,7 +32,7 @@ export const metadata: Metadata = {
   ],
   manifest: "/manifest.json",
   openGraph: {
-    title: "WIZL | Read the label. Remember the experience.",
+    title: "WIZL | Your strain journal",
     description:
       "A magical cannabis field guide with 3,000+ references and private field notes on your device.",
     url: "https://wizl.space/en",
@@ -52,7 +52,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "WIZL | Cannabis Field Guide",
     description:
-      "Read the label, explore the Book, and remember your own experience.",
+      "Explore the Book and keep your own collection of strain ratings.",
     images: ["/og-image.png"],
   },
   icons: [
@@ -66,7 +66,6 @@ export const viewport: Viewport = {
   themeColor: "#2d8a6e",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
 };
 
 export async function generateStaticParams() {

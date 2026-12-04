@@ -1,3 +1,4 @@
+import { extractOpenAIText } from "@/lib/openai-response";
 import { NextRequest, NextResponse } from "next/server";
 import {
   consumeRateLimit,
@@ -59,7 +60,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const apiKey = process.env.OPENROUTER_API_KEY;
+    const apiKey = process.env.OPENAI_API_KEY;
     if (!apiKey) {
       return withRateHeaders(
         NextResponse.json({ error: "Ask WIZL is not configured." }, { status: 503 }),
@@ -72,67 +73,39 @@ export async function POST(request: NextRequest) {
         ? "\nRespond in locale " + locale + ", while keeping official strain names unchanged."
         : "";
 
-    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    const response = await fetch("https://api.openai.com/v1/responses", {
       method: "POST",
       signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       headers: {
         Authorization: "Bearer " + apiKey,
         "Content-Type": "application/json",
-        "HTTP-Referer": "https://wizl.space",
-        "X-Title": "WIZL",
       },
       body: JSON.stringify({
-        model: process.env.OPENROUTER_CHAT_MODEL || "perplexity/sonar",
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT + languageInstruction },
-          { role: "user", content: message },
-        ],
-        max_tokens: 650,
-        temperature: 0.5,
+        model: process.env.OPENAI_CHAT_MODEL || "gpt-4.1-mini",
+        store: false,
+        instructions: SYSTEM_PROMPT + languageInstruction,
+        input: message,
+        max_output_tokens: 650,
       }),
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      console.error("OpenRouter chat error:", response.status, errorText.slice(0, 500));
+      console.error("OpenAI chat error", response.status);
       return withRateHeaders(
         NextResponse.json({ error: "WIZL could not answer right now." }, { status: 502 }),
         rate,
       );
     }
 
-    const data = await response.json();
-    const reply =
-      typeof data.choices?.[0]?.message?.content === "string"
-        ? data.choices[0].message.content
-        : "WIZL could not shape an answer this time.";
-    const sources = Array.isArray(data.citations)
-      ? data.citations
-          .map(sanitizeCitation)
-          .filter((source: string | null): source is string => Boolean(source))
-          .slice(0, 5)
-      : undefined;
-
-    return withRateHeaders(NextResponse.json({ reply, sources }), rate);
-  } catch (error) {
-    console.error("Chat API error:", error);
+    const reply = extractOpenAIText(await response.json());
+    if (!reply) return withRateHeaders(NextResponse.json({ error: "Empty AI response." }, { status: 502 }), rate);
+    return withRateHeaders(NextResponse.json({ reply }), rate);
+  } catch {
+    console.error("Chat temporarily unavailable");
     return withRateHeaders(
-      NextResponse.json({ error: "Internal server error." }, { status: 500 }),
+      NextResponse.json({ error: "Ask WIZL is temporarily unavailable." }, { status: 503 }),
       rate,
     );
-  }
-}
-
-function sanitizeCitation(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:"
-      ? url.toString()
-      : null;
-  } catch {
-    return null;
   }
 }
 

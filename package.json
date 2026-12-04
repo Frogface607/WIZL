@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "verify:book-data": "node scripts/verify-book-data.mjs",
+    "verify:journal": "node --experimental-strip-types --test scripts/verify-journal.mjs",
     "verify:content-assets": "node scripts/verify-content-assets.mjs",
     "verify:launch-smoke": "node scripts/verify-launch-smoke.mjs",
     "factory:plan": "node content/factory/bin/wizl-factory.mjs plan",
@@ -23,10 +24,9 @@
     "factory:review": "node content/factory/bin/review-sprint.mjs"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.103.0",
     "@vercel/analytics": "^2.0.1",
     "lucide-react": "^1.7.0",
-    "next": "16.2.9",
+    "next": "16.4.6",
     "next-intl": "^4.13.0",
     "react": "19.2.4",
     "react-dom": "19.2.4"
@@ -45,7 +45,7 @@
     "@vitest/ui": "^4.1.6",
     "cross-env": "^10.1.0",
     "eslint": "^9",
-    "eslint-config-next": "16.2.1",
+    "eslint-config-next": "16.4.6",
     "jsdom": "^29.1.1",
     "remotion": "^4.0.481",
     "tailwindcss": "^4",

@@ -104,24 +104,7 @@ export default function StrainCard({ strain }: { strain: Strain }) {
             ))}
           </div>
 
-          {/* THC bar + Flavors */}
           <div className="flex items-center gap-3">
-            <div className="w-20 shrink-0">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-white/50 text-[9px] font-medium">THC</span>
-                <span className="text-white/80 text-[10px] font-bold">{strain.thc}%</span>
-              </div>
-              <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
-                <div
-                  className="h-full rounded-full transition-all"
-                  style={{
-                    width: `${(strain.thc / 35) * 100}%`,
-                    background: `linear-gradient(90deg, ${strain.color}, ${strain.color}cc)`,
-                  }}
-                />
-              </div>
-            </div>
-            <div className="w-px h-6 bg-white/10" />
             <div className="flex-1 min-w-0">
               <span className="text-white/40 text-[9px] font-medium">FLAVOR</span>
               <p className="text-white/70 text-[10px] truncate mt-0.5">

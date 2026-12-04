@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
-import { fetchStrainById } from "@/lib/strains-db";
+import { fetchStrainById, fetchStrains } from "@/lib/strains-db";
+import { StrainHistory } from "@/components/CheckinHistory";
 import StrainActions from "@/components/StrainActions";
 import StrainViewTracker from "@/components/StrainViewTracker";
 import { notFound } from "next/navigation";
@@ -25,43 +26,11 @@ import {
   Cherry,
   Wind,
 } from "lucide-react";
-import { createClient } from "@supabase/supabase-js";
-import { routing } from "@/i18n/routing";
-import { strains as staticStrains } from "@/data/strains";
-
+// The parent supplies locale. Web builds can render less visited pages on first request.
 export async function generateStaticParams() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-  let ids: string[] = [];
-
-  if (supabaseUrl && supabaseAnonKey) {
-    const client = createClient(supabaseUrl, supabaseAnonKey);
-    // Fetch all IDs in pages of 1000 to bypass the default row limit.
-    let page = 0;
-    const pageSize = 1000;
-    while (true) {
-      const { data, error } = await client
-        .from("strains")
-        .select("id")
-        .range(page * pageSize, (page + 1) * pageSize - 1);
-      if (error) {
-        throw new Error(`generateStaticParams: Supabase error: ${error.message}`);
-      }
-      if (!data || data.length === 0) break;
-      ids.push(...data.map((row: { id: string }) => row.id));
-      if (data.length < pageSize) break;
-      page++;
-    }
-  }
-
-  if (ids.length === 0) {
-    ids = staticStrains.map((s) => s.id);
-  }
-
-  return routing.locales.flatMap((locale) =>
-    ids.map((id) => ({ locale, id }))
-  );
+  const all = await fetchStrains();
+  const entries = process.env.BUILD_TARGET === "capacitor" ? all : all.slice(0, 20);
+  return entries.map(({ id }) => ({ id }));
 }
 
 type StrainPageParams = Promise<{ locale: string; id: string }>;
@@ -85,7 +54,6 @@ function buildStrainDescription(strain: Awaited<ReturnType<typeof fetchStrainByI
   const flavors = strain.flavors.slice(0, 3).join(", ");
   const details = [
     `${strain.name} is a ${strain.type} strain`,
-    strain.thc > 0 ? `with around ${strain.thc}% THC` : "",
     effects ? `noted for ${effects}` : "",
     flavors ? `and ${flavors} flavors` : "",
   ].filter(Boolean).join(" ");
@@ -109,7 +77,7 @@ export async function generateMetadata({
   }
 
   const canonicalPath = `/${locale}/strains/${encodeURIComponent(strain.id)}`;
-  const title = `${strain.name} Strain — Effects, Flavors & THC | WIZL`;
+  const title = `${strain.name} Strain — Effects & Flavors | WIZL`;
   const description = buildStrainDescription(strain);
   const keywords = [
     strain.name,
@@ -173,14 +141,14 @@ const difficultyConfig: Record<string, { label: string; color: string; icon: str
 };
 
 const terpeneData: Record<string, { description: string; color: string }> = {
-  Myrcene: { description: "Earthy, herbal. The couch-lock terpene", color: "#a78bfa" },
-  Limonene: { description: "Citrus, uplifting. Mood booster", color: "#facc15" },
-  Caryophyllene: { description: "Spicy, anti-inflammatory. The pepper terpene", color: "#f97316" },
-  Pinene: { description: "Pine, alertness. Sharp and refreshing", color: "#34d399" },
-  Linalool: { description: "Floral, calming. Lavender vibes", color: "#c084fc" },
-  Humulene: { description: "Woody, appetite suppressant. Earthy hops", color: "#a3e635" },
-  Terpinolene: { description: "Fruity, sedating. Complex and unique", color: "#fb923c" },
-  Ocimene: { description: "Sweet, decongestant. Fresh and herbal", color: "#67e8f9" },
+  Myrcene: { description: "Earthy and herbal", color: "#a78bfa" },
+  Limonene: { description: "Citrus peel", color: "#facc15" },
+  Caryophyllene: { description: "Spicy black pepper", color: "#f97316" },
+  Pinene: { description: "Fresh pine", color: "#34d399" },
+  Linalool: { description: "Floral lavender", color: "#c084fc" },
+  Humulene: { description: "Earthy hops", color: "#a3e635" },
+  Terpinolene: { description: "Fruity and herbal", color: "#fb923c" },
+  Ocimene: { description: "Sweet and herbal", color: "#67e8f9" },
 };
 
 const TerpeneIcon = ({ terpene, className, style }: { terpene: string; className?: string; style?: React.CSSProperties }) => {
@@ -209,7 +177,7 @@ export default async function StrainPage({
   if (!strain) return notFound();
 
   const t = await getTranslations("strains");
-  const diff = difficultyConfig[strain.difficulty] || difficultyConfig.moderate;
+  const diff = strain.difficulty ? difficultyConfig[strain.difficulty] : null;
 
   return (
     <div className="max-w-lg mx-auto px-4 pb-24">
@@ -299,8 +267,7 @@ export default async function StrainPage({
                 <img src="/wizl-avatar.webp" alt="WIZL" className="w-full h-full object-cover rounded-full border border-accent-purple/40" />
               </div>
               <div>
-                <p className="text-accent-neon text-sm font-semibold">Wizl hasn&apos;t tried this one yet</p>
-                <p className="text-text-muted text-xs italic">Be the first to write in the book.</p>
+                <p className="text-accent-neon text-sm font-semibold">{t("notRated")}</p>
               </div>
             </div>
           )}
@@ -310,28 +277,18 @@ export default async function StrainPage({
       {/* ============================================= */}
       {/* QUICK STATS */}
       {/* ============================================= */}
-      <section className="grid grid-cols-4 gap-2.5 mb-5">
-        <div className="glass-card rounded-xl p-3 text-center">
-          <Flame className="w-4 h-4 text-accent-green mx-auto mb-1" />
-          <p className="text-lg font-black text-accent-green">{strain.thc}%</p>
-          <p className="text-text-muted text-[10px] font-medium">THC</p>
-        </div>
-        <div className="glass-card rounded-xl p-3 text-center">
-          <Droplets className="w-4 h-4 text-accent-purple mx-auto mb-1" />
-          <p className="text-lg font-black text-accent-purple">{strain.cbd}%</p>
-          <p className="text-text-muted text-[10px] font-medium">CBD</p>
-        </div>
+      {diff && <section className="grid grid-cols-2 gap-2.5 mb-5">
         <div className="glass-card rounded-xl p-3 text-center">
           <Gauge className={`w-4 h-4 ${diff.icon} mx-auto mb-1`} />
           <p className={`text-sm font-bold ${diff.icon}`}>{diff.label}</p>
-          <p className="text-text-muted text-[10px] font-medium">Grow</p>
+          <p className="text-text-muted text-[10px] font-medium">{t("grow")}</p>
         </div>
         <div className="glass-card rounded-xl p-3 text-center">
           <Clock className="w-4 h-4 text-accent-orange mx-auto mb-1" />
           <p className="text-sm font-bold text-accent-orange">{strain.floweringTime}</p>
-          <p className="text-text-muted text-[10px] font-medium">Flower</p>
+          <p className="text-text-muted text-[10px] font-medium">{t("flower")}</p>
         </div>
-      </section>
+      </section>}
 
       {/* ============================================= */}
       {/* CHECK-IN BUTTON */}
@@ -341,7 +298,7 @@ export default async function StrainPage({
         className="flex items-center justify-center gap-2 w-full py-3.5 rounded-2xl bg-accent-green text-black font-bold text-sm hover:brightness-110 transition-all mb-5 shadow-lg shadow-accent-green/20"
       >
         <Zap className="w-5 h-5" />
-        I&apos;m smoking this
+        {t("rateIt")}
       </Link>
 
       {/* ============================================= */}
@@ -355,7 +312,7 @@ export default async function StrainPage({
       <section className="glass-card rounded-2xl p-5 mb-5">
         <h2 className="font-bold mb-3 text-sm uppercase tracking-wider text-text-muted flex items-center gap-2">
           <Sparkles className="w-4 h-4" />
-          About this strain
+          {t("aboutStrain")}
         </h2>
         <p className="text-text-secondary text-sm leading-relaxed">{strain.description}</p>
       </section>
@@ -370,7 +327,7 @@ export default async function StrainPage({
           </div>
           <h2 className="font-bold mb-2 text-sm uppercase tracking-wider text-accent-green flex items-center gap-2">
             <Lightbulb className="w-4 h-4" />
-            Did you know?
+            {t("factTitle")}
           </h2>
           <p className="text-text-secondary text-sm leading-relaxed relative z-10">{strain.funFact}</p>
         </section>
@@ -384,27 +341,8 @@ export default async function StrainPage({
           <Zap className="w-4 h-4" />
           {t("effects")}
         </h2>
-        <div className="flex flex-col gap-3">
-          {strain.effects.map((effect, idx) => {
-            const intensity = Math.max(30, 95 - idx * 13);
-            return (
-              <div key={effect}>
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-sm text-text-primary font-medium">{effect}</span>
-                  <span className="text-xs text-text-muted">{intensity}%</span>
-                </div>
-                <div className="h-2 rounded-full bg-white/5 overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all"
-                    style={{
-                      width: `${intensity}%`,
-                      background: `linear-gradient(90deg, ${strain.color}, ${strain.color}99)`,
-                    }}
-                  />
-                </div>
-              </div>
-            );
-          })}
+        <div className="flex flex-wrap gap-3">
+          {strain.effects.map(effect => <span key={effect} className="text-sm text-text-primary">{effect}</span>)}
         </div>
       </section>
 
@@ -435,7 +373,7 @@ export default async function StrainPage({
         <section className="glass-card rounded-2xl p-5 mb-5">
           <h2 className="font-bold mb-3 text-sm uppercase tracking-wider text-text-muted flex items-center gap-2">
             <Star className="w-4 h-4" />
-            Best for
+            {t("bestFor")}
           </h2>
           <div className="flex flex-wrap gap-2">
             {strain.bestFor.map((use) => (
@@ -462,18 +400,15 @@ export default async function StrainPage({
         <section className="glass-card rounded-2xl p-5 mb-5">
           <h2 className="font-bold mb-4 text-sm uppercase tracking-wider text-text-muted flex items-center gap-2">
             <Leaf className="w-4 h-4" />
-            Terpene Profile
+            {t("aromaReference")}
           </h2>
           <div className="flex flex-col gap-3">
-            {strain.terpenes.map((terp, idx) => {
+            {strain.terpenes.map((terp) => {
               const data = terpeneData[terp] || { description: "Unique aromatic compound", color: "#9ca3af" };
-              const isFirst = idx === 0;
               return (
                 <div
                   key={terp}
-                  className={`flex items-center gap-3 p-3 rounded-xl transition-all ${
-                    isFirst ? "bg-bg-primary/80 border border-border" : "bg-bg-primary/40"
-                  }`}
+                  className="flex items-center gap-3 p-3 rounded-xl bg-bg-primary/40"
                 >
                   <div
                     className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
@@ -484,11 +419,6 @@ export default async function StrainPage({
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <p className="font-bold text-sm text-text-primary">{terp}</p>
-                      {isFirst && (
-                        <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-accent-green/10 text-accent-green">
-                          Dominant
-                        </span>
-                      )}
                     </div>
                     <p className="text-text-muted text-xs mt-0.5">{data.description}</p>
                   </div>
@@ -505,7 +435,7 @@ export default async function StrainPage({
       <section className="glass-card rounded-2xl p-5 mb-5">
         <h2 className="font-bold mb-4 text-sm uppercase tracking-wider text-text-muted flex items-center gap-2">
           <Dna className="w-4 h-4" />
-          Genetics & Origin
+          {t("geneticsOrigin")}
         </h2>
         <div className="space-y-3">
           {strain.genetics && strain.genetics !== "Unknown" && (
@@ -514,7 +444,7 @@ export default async function StrainPage({
                 <Dna className="w-4 h-4 text-accent-green" />
               </div>
               <div>
-                <p className="text-text-muted text-xs font-medium">Parent Strains</p>
+                <p className="text-text-muted text-xs font-medium">{t("parents")}</p>
                 <p className="text-text-primary text-sm font-semibold">{strain.genetics}</p>
               </div>
             </div>
@@ -525,7 +455,7 @@ export default async function StrainPage({
                 <Sparkles className="w-4 h-4 text-accent-purple" />
               </div>
               <div>
-                <p className="text-text-muted text-xs font-medium">Breeder</p>
+                <p className="text-text-muted text-xs font-medium">{t("breeder")}</p>
                 <p className="text-text-primary text-sm font-semibold">{strain.breeder}</p>
               </div>
             </div>
@@ -536,7 +466,7 @@ export default async function StrainPage({
                 <MapPin className="w-4 h-4 text-accent-orange" />
               </div>
               <div>
-                <p className="text-text-muted text-xs font-medium">Origin</p>
+                <p className="text-text-muted text-xs font-medium">{t("origin")}</p>
                 <p className="text-text-primary text-sm font-semibold">{strain.origin}</p>
               </div>
             </div>
@@ -551,7 +481,7 @@ export default async function StrainPage({
         <section className="glass-card rounded-2xl p-5 mb-5">
           <h2 className="font-bold mb-3 text-sm uppercase tracking-wider text-text-muted flex items-center gap-2">
             <Tag className="w-4 h-4" />
-            Also Known As
+            {t("aliases")}
           </h2>
           <div className="flex flex-wrap gap-2">
             {strain.aka.map((name) => (
@@ -567,19 +497,7 @@ export default async function StrainPage({
       )}
 
       {/* ============================================= */}
-      {/* REVIEWS — empty state, real reviews come from Supabase later */}
-      {/* ============================================= */}
-      <div className="glass-card rounded-2xl text-center py-10 px-6 mb-5">
-        <div className="w-14 h-14 mx-auto mb-3 animate-float">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/wizl-book.webp" alt="WIZL" className="w-full h-full object-contain" />
-        </div>
-        <p className="text-text-secondary text-sm font-medium mb-1 italic">The Wizard&apos;s book has an empty page here.</p>
-        <p className="text-text-muted text-xs mb-3">Will you fill it?</p>
-        <Link href={`/checkin?strain=${strain.id}`} className="text-accent-green text-sm font-semibold hover:underline">
-          Write the first entry &rarr;
-        </Link>
-      </div>
+      <StrainHistory strainId={strain.id} />
     </div>
   );
 }

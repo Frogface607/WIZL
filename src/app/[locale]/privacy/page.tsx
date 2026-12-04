@@ -15,7 +15,7 @@ export default function PrivacyPage() {
         <section>
           <h2 className="text-lg font-bold text-text-primary mb-2">Short version</h2>
           <p>
-            WIZL does not require an account. Your field notes, ratings, favorites, wishlist, badges, and scan counter are stored in your browser on your device. They are not currently synced to a WIZL account.
+            WIZL does not require an account. Your field notes, optional place names, ratings, favorites, wishlist, badges, and scan counter are stored in your browser on your device. They are not currently synced to a WIZL account.
           </p>
         </section>
 
@@ -29,7 +29,7 @@ export default function PrivacyPage() {
         <section>
           <h2 className="text-lg font-bold text-text-primary mb-2">Label reads and Ask WIZL</h2>
           <p className="mb-3">
-            When you submit a label image or text for an AI read, it is sent through WIZL&apos;s server to OpenAI or, when that service is unavailable, OpenRouter and its selected model provider. When you send a question to Ask WIZL, the question is sent through WIZL&apos;s server to OpenRouter and the selected model provider.
+            When you submit a label image or text for an AI read, it is sent through WIZL&apos;s server to OpenAI. When you send a question to Ask WIZL, the question is sent through WIZL&apos;s server to OpenAI.
           </p>
           <p>
             WIZL does not intentionally add those images or questions to your public profile or field-note history. They may still be processed in provider systems under the providers&apos; applicable API terms and privacy policies. Do not submit faces, identity documents, addresses, medical records, or other sensitive personal information.
@@ -40,9 +40,8 @@ export default function PrivacyPage() {
           <h2 className="text-lg font-bold text-text-primary mb-2">Hosting, catalog, and analytics</h2>
           <ul className="list-disc list-inside space-y-1">
             <li>Vercel hosts the web app and provides aggregate product analytics and standard technical request logs.</li>
-            <li>Supabase hosts the strain-reference catalog used by The Book.</li>
-            <li>OpenAI is the primary processor for label-read requests.</li>
-            <li>OpenRouter and its selected model provider process fallback label reads and Ask WIZL questions.</li>
+            <li>The Book is served with the app. Place names are not sent to WIZL; opening a Google Maps link sends that place name to Google.</li>
+            <li>OpenAI processes AI strain lookups, label photos, and Ask WIZL questions.</li>
           </ul>
           <p className="mt-3">
             WIZL does not use advertising pixels and does not sell personal information. Basic analytics may include page, referrer, device, region, and interaction events, but WIZL is designed not to send your photos, full questions, or field-note text as analytics properties.
@@ -59,7 +58,7 @@ export default function PrivacyPage() {
         <section>
           <h2 className="text-lg font-bold text-text-primary mb-2">Your choices</h2>
           <p>
-            You can export local field notes from Profile and delete them by clearing this site&apos;s browser storage. You can avoid AI processing by using The Book and local field notes without uploading a photo or asking a question. For a privacy request concerning server-side records, contact WIZL with the approximate date and nature of the request.
+            In Profile you can export your journal to a file or restore it on another device. The file contains your notes and saved places in plain text. Restore reads it locally, merges new entries, and does not upload it. Clearing this site&apos;s browser storage removes the device copy, not exported files. You can use The Book and your journal without asking AI. For a privacy request concerning server-side records, contact WIZL with the approximate date and nature of the request.
           </p>
         </section>
 

@@ -18,7 +18,7 @@ export interface Strain {
   genetics: string;
   breeder: string;
   floweringTime: string;
-  difficulty: Difficulty;
+  difficulty?: Difficulty;
   bestFor: string[];
   terpenes: string[];
   origin: string;

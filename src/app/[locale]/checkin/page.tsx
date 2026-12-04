@@ -4,50 +4,25 @@ import { Suspense, useState, useEffect } from "react";
 import { useTranslations, useLocale } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { Link } from "@/i18n/navigation";
-import { moods } from "@/data/strains";
+import { moods, strains as starterBook } from "@/data/strains";
 import { fetchStrains, fetchStrainById } from "@/lib/strains-db";
 import { Strain } from "@/types";
-import { addCheckin, Achievement } from "@/lib/store";
+import { addCheckin, getSavedPlaces, getUserData, Achievement, type CheckinStrain } from "@/lib/store";
 import { getRandomWisdom, type WisdomLocale } from "@/lib/wizl-wisdoms";
 import { Award, Copy, Leaf, MessageCircle, NotebookPen, Search, Share2, User, Wand2 } from "lucide-react";
 import { trackEvent } from "@/lib/analytics";
+import AdventureScene from "@/components/AdventureScene";
 
 /** Build a temporary Strain object from a scan result stashed in sessionStorage */
-function scanPendingToStrain(): Strain | null {
+function scanPendingToStrain(): CheckinStrain | null {
   if (typeof window === "undefined") return null;
-  const raw = sessionStorage.getItem("wizl-scan-pending");
-  if (!raw) return null;
   try {
+    const raw = sessionStorage.getItem("wizl-scan-pending");
+    if (!raw) return null;
     const p = JSON.parse(raw);
-    const parsePct = (s: string | undefined): number => {
-      if (!s) return 0;
-      const nums = s.match(/[\d.]+/g)?.map(Number) ?? [];
-      if (nums.length === 0) return 0;
-      return nums.reduce((a, b) => a + b, 0) / nums.length;
-    };
-    return {
-      id: p.id,
-      name: p.name,
-      type: p.type,
-      thc: Math.round(parsePct(p.thc_range) * 10) / 10,
-      cbd: Math.round(parsePct(p.cbd_range) * 10) / 10,
-      description: p.description || "",
-      effects: p.effects || [],
-      flavors: p.flavors || [],
-      rating: 0,
-      reviewCount: 0,
-      image: (p.name || "?").charAt(0).toUpperCase(),
-      color: "#8C6FB8",
-      genetics: "",
-      breeder: "",
-      floweringTime: "",
-      difficulty: "moderate",
-      bestFor: [],
-      terpenes: [],
-      origin: "",
-      aka: [],
-      funFact: "",
-    } as Strain;
+    if (!p || typeof p.name !== "string" || !p.name.trim() || typeof p.id !== "string" ||
+      !p.id.trim() || !["sativa", "indica", "hybrid", "unknown"].includes(p.type)) return null;
+    return { id: p.id, name: p.name, type: p.type, image: p.name.charAt(0).toUpperCase() };
   } catch {
     return null;
   }
@@ -76,23 +51,29 @@ function CheckinFlow() {
   const fromScan = searchParams.get("scan") === "1";
   const [allStrains, setAllStrains] = useState<Strain[]>([]);
   // Lazy-read the scan result once (browser only)
-  const [scanStrain] = useState<Strain | null>(() => (fromScan ? scanPendingToStrain() : null));
+  const [scanStrain] = useState<CheckinStrain | null>(() => (fromScan ? scanPendingToStrain() : null));
   // If we have a preselected strain from URL, go straight to "rate" step
   const [step, setStep] = useState<"select" | "rate" | "done">(
     preselectedId || scanStrain ? "rate" : "select"
   );
-  const [selectedStrain, setSelectedStrain] = useState<Strain | null>(scanStrain);
+  const [selectedStrain, setSelectedStrain] = useState<CheckinStrain | null>(scanStrain);
   const [loadingStrain, setLoadingStrain] = useState(!!preselectedId);
   const [rating, setRating] = useState(0);
+  const [place, setPlace] = useState("");
+  const [suggestions, setSuggestions] = useState<string[]>([]);
   const [review, setReview] = useState("");
   const [selectedMood, setSelectedMood] = useState("");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(() => (searchParams.get("name") || "").slice(0, 120));
+  const [catalogReady, setCatalogReady] = useState(false);
+  const [saveError, setSaveError] = useState(false);
   const [newAchievements, setNewAchievements] = useState<Achievement[]>([]);
 
   // Fast path: fetch ONLY the preselected strain instantly (single query)
   useEffect(() => {
     if (!preselectedId) return;
-    fetchStrainById(preselectedId).then((strain) => {
+    let active = true;
+    fetchStrainById(preselectedId).catch(() => starterBook.find(s => s.id === preselectedId)).then((strain) => {
+      if (!active) return;
       if (strain) {
         setSelectedStrain(strain);
       } else {
@@ -101,12 +82,17 @@ function CheckinFlow() {
       }
       setLoadingStrain(false);
     });
+    return () => { active = false; };
   }, [preselectedId]);
 
   // Lazy path: fetch all strains only when user lands on "select" step and needs to search
   useEffect(() => {
     if (step === "select" && allStrains.length === 0) {
-      fetchStrains().then(setAllStrains);
+      let active = true;
+      fetchStrains().catch(() => starterBook).then((items) => {
+        if (active) { setAllStrains(items); setCatalogReady(true); }
+      });
+      return () => { active = false; };
     }
   }, [step, allStrains.length]);
 
@@ -117,7 +103,7 @@ function CheckinFlow() {
   }, [step]);
 
   const filteredStrains = allStrains.filter((s) =>
-    s.name.toLowerCase().includes(search.toLowerCase())
+    s.name.toLowerCase().includes(search.trim().toLowerCase())
   );
   const showPopular = search.trim().length === 0;
   const displayStrains = showPopular
@@ -126,9 +112,11 @@ function CheckinFlow() {
 
   const handleSubmit = () => {
     if (!selectedStrain || rating === 0) return;
-    const result = addCheckin(selectedStrain, rating, selectedMood, review);
+    let result;
+    try { result = addCheckin(selectedStrain, rating, selectedMood, review.trim(), place.trim() ? { name: place } : undefined); }
+    catch { setSaveError(true); return; }
     trackEvent("checkin_saved", {
-      strain_id: selectedStrain.id,
+      strain_id: selectedStrain.id.startsWith("custom-") || selectedStrain.id.startsWith("scan-") ? undefined : selectedStrain.id,
       strain_type: selectedStrain.type,
       rating,
       mood_selected: Boolean(selectedMood),
@@ -139,14 +127,14 @@ function CheckinFlow() {
     setStep("done");
     // Clear scan-pending so next checkin flow starts fresh
     if (typeof window !== "undefined") {
-      sessionStorage.removeItem("wizl-scan-pending");
+      try { sessionStorage.removeItem("wizl-scan-pending"); } catch { /* The journal is already saved. */ }
     }
   };
 
   const getShareText = () => {
     const strainName = selectedStrain?.name || "a strain";
     const stars = rating > 0 ? `${rating}/5` : "saved";
-    return "I logged " + strainName + " in my WIZL field notes: " + stars + ". Read the label. Remember the experience.";
+    return t("shareText", { name: strainName, stars });
   };
 
   const handleShare = async (channel: "native" | "copy" | "message") => {
@@ -162,7 +150,7 @@ function CheckinFlow() {
 
     trackEvent("checkin_share_clicked", {
       channel,
-      strain_id: selectedStrain?.id,
+      strain_id: selectedStrain && !/^(custom-|scan-)/.test(selectedStrain.id) ? selectedStrain.id : undefined,
       rating,
     });
 
@@ -170,8 +158,8 @@ function CheckinFlow() {
       try {
         await navigator.share(shareData);
         return;
-      } catch {
-        // Fall back to copy below when sharing is cancelled or unavailable.
+      } catch (error) {
+        if (error instanceof Error && error.name === "AbortError") return;
       }
     }
 
@@ -187,25 +175,8 @@ function CheckinFlow() {
     const successWisdom = getRandomWisdom("success", { locale });
     return (
       <div className="max-w-lg mx-auto px-4 pb-24 pt-8">
-        <div className="text-center py-12">
-          <div className="relative w-32 h-32 mx-auto mb-5 animate-float">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/wizl-book.webp"
-              alt="WIZL"
-              className="w-full h-full object-contain"
-            />
-            <span
-              className="absolute -top-2 right-3 w-1.5 h-1.5 rounded-full bg-accent-green animate-firefly"
-              style={{ animationDelay: "0.3s" }}
-            />
-            <span
-              className="absolute bottom-2 -left-2 w-1 h-1 rounded-full bg-accent-green animate-firefly"
-              style={{ animationDelay: "1.1s" }}
-            />
-          </div>
-          <h2 className="text-2xl font-black gradient-text mb-1">{t("logged")}</h2>
-          <p className="text-sm gradient-love font-medium mb-3">with love</p>
+        <div className="text-center">
+          <div className="mb-5"><AdventureScene scene="saved" title={t("logged")} /></div>
           <p className="text-text-secondary mb-2">
             {t("checkinRecorded")}{" "}
             <span className="text-text-primary font-semibold">{selectedStrain?.name}</span>
@@ -260,16 +231,16 @@ function CheckinFlow() {
           </div>
 
           <div className="flex gap-3">
-            <Link
-              href="/scan"
+            <button
+              onClick={() => { setRating(0); setPlace(""); setReview(""); setSelectedMood(""); setSearch(""); setSaveError(false); setStep("select"); }}
               className="flex-1 px-4 py-3 rounded-2xl bg-accent-green text-black text-sm font-bold hover:brightness-110 transition-all text-center inline-flex items-center justify-center gap-2 whitespace-nowrap"
             >
               {t("scanAnother")} <Search className="h-4 w-4" aria-hidden="true" />
-            </Link>
+            </button>
             <Link href="/profile" className="flex-1 px-4 py-3 rounded-2xl bg-bg-card border border-border text-text-secondary text-sm font-medium text-center hover:bg-bg-card-hover transition-all">
               <span className="inline-flex items-center justify-center gap-2">
                 <User className="h-4 w-4" aria-hidden="true" />
-                Profile
+                {t("journal")}
               </span>
             </Link>
           </div>
@@ -281,16 +252,8 @@ function CheckinFlow() {
   // Loading state while fetching preselected strain
   if (step === "rate" && loadingStrain) {
     return (
-      <div className="max-w-lg mx-auto px-4 pb-24 pt-20 text-center">
-        <div className="w-20 h-20 mx-auto mb-4 animate-float">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/wizl-book.webp"
-            alt="WIZL"
-            className="w-full h-full object-contain"
-          />
-        </div>
-        <p className="text-text-muted text-sm italic">Wizl is finding the scroll…</p>
+      <div className="max-w-lg mx-auto px-4 pb-24 pt-8">
+        <AdventureScene scene="opening" />
       </div>
     );
   }
@@ -325,7 +288,8 @@ function CheckinFlow() {
                 key={star}
                 type="button"
                 onClick={() => setRating(star)}
-                aria-label={`Rate ${star} out of 5`}
+                aria-pressed={star === rating}
+                aria-label={t("rating", { rating: star })}
                 className={`h-12 w-12 rounded-full flex items-center justify-center transition-all hover:scale-110 ${
                   star <= rating
                     ? "bg-accent-green/15 text-accent-green scale-105"
@@ -342,12 +306,12 @@ function CheckinFlow() {
           <h3 className="font-bold mb-3">{t("howFeeling")}</h3>
           <div className="grid grid-cols-5 gap-2">
             {moods.map((mood) => (
-              <button key={mood.value} onClick={() => setSelectedMood(mood.value)}
+              <button key={mood.value} aria-pressed={selectedMood === mood.value} onClick={() => setSelectedMood(selectedMood === mood.value ? "" : mood.value)}
                 className={`flex flex-col items-center gap-1 p-2 rounded-xl transition-all ${
                   selectedMood === mood.value ? "bg-accent-green/20 border border-accent-green/30" : "bg-bg-card border border-border hover:bg-bg-card-hover"
                 }`}>
                 <span className="text-xl">{mood.emoji}</span>
-                <span className="text-[10px] text-text-muted">{mood.label}</span>
+                <span className="text-[10px] text-text-muted">{t("moods." + mood.value)}</span>
               </button>
             ))}
           </div>
@@ -362,6 +326,16 @@ function CheckinFlow() {
             className="w-full bg-bg-card border border-border rounded-2xl px-4 py-3 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-green/50 transition-colors resize-none" />
         </div>
 
+        <div className="mb-6">
+          <label htmlFor="checkin-place" className="block font-bold mb-2">{t("place")}</label>
+          <input id="checkin-place" list="recent-places" maxLength={100} value={place}
+            autoComplete="off" onChange={e => setPlace(e.target.value)}
+            onFocus={() => setSuggestions(getSavedPlaces(getUserData().checkins).slice(0, 12).map(p => p.name))}
+            className="w-full bg-bg-card border border-border rounded-2xl px-4 py-3 text-sm" />
+          <datalist id="recent-places">{suggestions.map(p => <option key={p} value={p} />)}</datalist>
+        </div>
+
+        {saveError && <p role="alert" className="text-accent-orange text-sm mb-2">{t("saveError")}</p>}
         <button onClick={handleSubmit} disabled={rating === 0}
           className={`w-full py-4 rounded-2xl font-bold text-lg transition-all inline-flex items-center justify-center gap-2 ${
             rating > 0 ? "bg-accent-green text-black hover:brightness-110 glow-green" : "bg-bg-card text-text-muted border border-border"
@@ -386,8 +360,42 @@ function CheckinFlow() {
       </h1>
       <p className="text-text-secondary text-sm mb-6">{t("subtitle")}</p>
 
+      <div className="relative mb-4">
+        <input type="search" maxLength={120} aria-label={t("searchStrains")} placeholder={t("searchStrains")} value={search} onChange={(e) => setSearch(e.target.value)}
+          className="w-full bg-bg-card border border-border rounded-2xl px-4 py-3 pl-10 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-green/50 transition-colors" />
+        <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" aria-hidden="true" />
+      </div>
+
+      <p className="text-text-muted text-xs mb-3" aria-live="polite">
+        {!catalogReady ? t("loading") : showPopular ? t("fromBook") : t("matches", { count: filteredStrains.length })}
+      </p>
+
+      <div className="flex flex-col gap-2">
+        {catalogReady && search.trim() && !allStrains.some((strain) => strain.name.toLowerCase() === search.trim().toLowerCase()) && (
+          <button type="button" className="rounded-xl border border-accent-green/40 p-3 text-left text-accent-green" onClick={() => {
+            const name = search.trim().replace(/\s+/g, " ");
+            setSelectedStrain({ id: "custom-" + name.toLowerCase(), name, image: name.charAt(0), type: "unknown" });
+            setStep("rate");
+          }}>{t("logName", { name: search.trim() })}</button>
+        )}
+        {displayStrains.map((strain) => (
+          <button key={strain.id} onClick={() => { setSelectedStrain(strain); setStep("rate"); }}
+            className="glass-card rounded-2xl p-3 flex items-center gap-3 text-left hover:bg-bg-card-hover transition-all">
+            <span className="text-2xl w-10 h-10 flex items-center justify-center bg-bg-primary rounded-xl">{strain.image}</span>
+            <div className="flex-1">
+              <p className="font-semibold text-sm">{strain.name}</p>
+              <div className="flex items-center gap-2">
+                <span className={`strain-${strain.type} px-2 py-0.5 rounded-full text-[10px] font-bold uppercase text-white`}>{strain.type}</span>
+              </div>
+            </div>
+            <span className="text-accent-neon text-xs font-bold">
+              {strain.rating > 0 ? `${strain.rating} ★` : "New"}
+            </span>
+          </button>
+        ))}
+      </div>
       <Link
-        href="/scan"
+        href="/scan#photo"
         onClick={() => trackEvent("checkin_scan_cta_clicked", { destination: "scan" })}
         className="glass-card rounded-2xl p-4 mb-4 flex items-center gap-3 border border-accent-green/20 hover:bg-bg-card-hover transition-all"
       >
@@ -401,34 +409,6 @@ function CheckinFlow() {
         <span className="text-accent-green text-sm font-bold">Go</span>
       </Link>
 
-      <div className="relative mb-4">
-        <input type="text" placeholder={t("searchStrains")} value={search} onChange={(e) => setSearch(e.target.value)}
-          className="w-full bg-bg-card border border-border rounded-2xl px-4 py-3 pl-10 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-green/50 transition-colors" />
-        <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" aria-hidden="true" />
-      </div>
-
-      <p className="text-text-muted text-xs mb-3">
-        {showPopular ? "Popular starting points" : `${filteredStrains.length} matches - showing the closest 30`}
-      </p>
-
-      <div className="flex flex-col gap-2">
-        {displayStrains.map((strain) => (
-          <button key={strain.id} onClick={() => { setSelectedStrain(strain); setStep("rate"); }}
-            className="glass-card rounded-2xl p-3 flex items-center gap-3 text-left hover:bg-bg-card-hover transition-all">
-            <span className="text-2xl w-10 h-10 flex items-center justify-center bg-bg-primary rounded-xl">{strain.image}</span>
-            <div className="flex-1">
-              <p className="font-semibold text-sm">{strain.name}</p>
-              <div className="flex items-center gap-2">
-                <span className={`strain-${strain.type} px-2 py-0.5 rounded-full text-[10px] font-bold uppercase text-white`}>{strain.type}</span>
-                <span className="text-text-muted text-xs">THC {strain.thc}%</span>
-              </div>
-            </div>
-            <span className="text-accent-neon text-xs font-bold">
-              {strain.rating > 0 ? `${strain.rating} ★` : "New"}
-            </span>
-          </button>
-        ))}
-      </div>
     </div>
   );
 }

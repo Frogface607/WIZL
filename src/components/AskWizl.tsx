@@ -3,7 +3,8 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Send } from "lucide-react";
-import { getAllWisdoms, getRandomWisdom, type WisdomLocale } from "@/lib/wizl-wisdoms";
+import { getRandomWisdom, type WisdomLocale } from "@/lib/wizl-wisdoms";
+import AdventureScene from "./AdventureScene";
 
 interface Message {
   role: "user" | "assistant";
@@ -23,40 +24,6 @@ function cleanReply(text: string): string {
     .replace(/\[(\d+)\]/g, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-}
-
-/** Rotating thinking-wisdom while the model responds */
-function ThinkingBubble({ locale }: { locale: WisdomLocale }) {
-  const wisdoms = getAllWisdoms("thinking", locale);
-  const [idx, setIdx] = useState(0);
-
-  useEffect(() => {
-    const id = setInterval(() => {
-      setIdx((i) => (i + 1) % wisdoms.length);
-    }, 1800);
-    return () => clearInterval(id);
-  }, [wisdoms.length]);
-
-  return (
-    <div className="flex justify-start gap-2">
-      <div className="w-6 h-6 rounded-full overflow-hidden flex-shrink-0 mt-0.5 border border-accent-purple/30">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={AVATAR_SRC}
-          alt="WIZL"
-          className={`${AVATAR_CLASS} animate-float`}
-        />
-      </div>
-      <div className="bg-bg-primary rounded-2xl rounded-bl-md px-3.5 py-2.5 text-sm">
-        <span className="text-text-secondary italic">{wisdoms[idx]}</span>
-        <span className="inline-flex gap-0.5 ml-2 align-middle">
-          <span className="w-1 h-1 rounded-full bg-accent-green animate-pulse-soft" style={{ animationDelay: "0ms" }} />
-          <span className="w-1 h-1 rounded-full bg-accent-green animate-pulse-soft" style={{ animationDelay: "200ms" }} />
-          <span className="w-1 h-1 rounded-full bg-accent-green animate-pulse-soft" style={{ animationDelay: "400ms" }} />
-        </span>
-      </div>
-    </div>
-  );
 }
 
 export default function AskWizl() {
@@ -103,34 +70,37 @@ export default function AskWizl() {
     setMessages((prev) => [...prev, userMessage]);
     setInput("");
     setIsLoading(true);
-    setMessageCount((c) => c + 1);
 
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
+        signal: AbortSignal.timeout(40_000),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: trimmed, locale }),
       });
 
+      if (res.status === 429) throw new Error("requestLimit");
       const data = await res.json();
 
-      if (!res.ok) {
+      if (!res.ok || typeof data.reply !== "string" || !data.reply.trim()) {
         throw new Error(data.error || "Something went wrong");
       }
 
+      setMessageCount((c) => c + 1);
       setMessages((prev) => [
         ...prev,
         { role: "assistant", content: cleanReply(data.reply), sources: data.sources },
       ]);
-    } catch {
+    } catch (error) {
+      setInput(trimmed);
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", content: getRandomWisdom("error", { locale }) },
+        { role: "assistant", content: t(error instanceof Error && error.message === "requestLimit" ? "requestLimit" : "unavailable") },
       ]);
     } finally {
       setIsLoading(false);
     }
-  }, [input, isLoading, messageCount, locale]);
+  }, [input, isLoading, messageCount, locale, t]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -201,7 +171,7 @@ export default function AskWizl() {
             </div>
           ))}
 
-          {isLoading && <ThinkingBubble locale={locale} />}
+          {isLoading && <AdventureScene scene="thinking" />}
         </div>
       )}
 
@@ -233,7 +203,7 @@ export default function AskWizl() {
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
-            maxLength={1000}
+            maxLength={800}
             disabled={isLoading}
             className="flex-1 bg-bg-primary border border-border rounded-xl px-3.5 py-2.5 text-sm text-text-primary placeholder:text-text-muted/50 focus:outline-none focus:border-accent-green/50 transition-colors disabled:opacity-50"
           />

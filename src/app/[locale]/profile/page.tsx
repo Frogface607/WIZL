@@ -2,14 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { useTranslations, useLocale } from "next-intl";
-import { getRandomWisdom, type WisdomLocale } from "@/lib/wizl-wisdoms";
+import { CheckinHistory } from "@/components/CheckinHistory";
+import JournalTransfer from "@/components/JournalTransfer";
+import { fetchStrains } from "@/lib/strains-db";
 import { Link } from "@/i18n/navigation";
 import {
   ChevronRight,
   Crown,
-  Download,
   HardDrive,
   Heart,
+  MapPin,
   Leaf,
   Shield,
   Star,
@@ -19,6 +21,7 @@ import {
 import {
   achievements,
   getTasteProfile,
+  getFlavorInsight,
   getUniqueStrainCount,
   getUnlockedAchievements,
   getUserData,
@@ -27,7 +30,6 @@ import {
   type UserData,
 } from "@/lib/store";
 import { strains } from "@/data/strains";
-import { trackEvent } from "@/lib/analytics";
 
 const INITIAL_USER_DATA: UserData = {
   checkins: [],
@@ -42,21 +44,24 @@ const INITIAL_USER_DATA: UserData = {
 
 export default function ProfilePage() {
   const t = useTranslations("profile");
-  const locale = useLocale() as WisdomLocale;
-  const [emptyWisdom] = useState(() => getRandomWisdom("empty", { locale, seed: 0 }));
+  const locale = useLocale();
+  const [catalog, setCatalog] = useState(strains);
   const [data, setData] = useState<UserData>(INITIAL_USER_DATA);
   const unlocked: Achievement[] = getUnlockedAchievements(data);
-  const taste: TasteProfile = getTasteProfile(data, strains);
+  const insight = getFlavorInsight(data.checkins, catalog);
+  const taste: TasteProfile = getTasteProfile(data, catalog);
   const localizedTypes = t.raw("types") as Record<string, string>;
   const achievementNames = t.raw("achievements") as Record<string, string>;
 
   useEffect(() => {
-    queueMicrotask(() => setData(getUserData()));
+    const saved = getUserData();
+    queueMicrotask(() => setData(saved));
+    if (saved.checkins.length || saved.wishlist.length || saved.favorites.length) void fetchStrains().then(setCatalog).catch(() => setCatalog(strains));
   }, []);
 
   const uniqueStrains = getUniqueStrainCount(data);
   const unlockedIds = new Set(unlocked.map((achievement) => achievement.id));
-  const strainFrequency: Record<string, { name: string; count: number }> = {};
+  const strainFrequency: Record<string, { name: string; count: number }> = Object.create(null);
 
   data.checkins.forEach((checkin) => {
     if (!strainFrequency[checkin.strainId]) {
@@ -73,17 +78,6 @@ export default function ProfilePage() {
     data.checkins.length > 0
       ? (data.checkins.reduce((sum, checkin) => sum + checkin.rating, 0) / data.checkins.length).toFixed(1)
       : "—";
-
-  const handleExport = () => {
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "wizl-field-notes-" + new Date().toISOString().slice(0, 10) + ".json";
-    anchor.click();
-    URL.revokeObjectURL(url);
-    trackEvent("field_notes_exported", { checkin_count: data.checkins.length });
-  };
 
   const settingsItems = [
     { icon: Crown, label: t("subscription"), href: "/pro" as const },
@@ -110,14 +104,10 @@ export default function ProfilePage() {
           <p className="text-text-muted text-xs leading-relaxed mt-1">
             {t("privateBody")}
           </p>
-          <button
-            type="button"
-            onClick={handleExport}
-            className="text-accent-green text-xs font-semibold inline-flex items-center gap-1.5 mt-3 hover:underline"
-          >
-            <Download className="w-3.5 h-3.5" />
-            {t("exportData")}
-          </button>
+          <JournalTransfer onRestore={next => {
+            setData(next);
+            void fetchStrains().then(setCatalog).catch(() => setCatalog(strains));
+          }} />
         </div>
       </div>
 
@@ -139,6 +129,11 @@ export default function ProfilePage() {
           <p className="text-text-muted text-[10px]">{t("badges")}</p>
         </div>
       </div>
+
+      <Link href="/map" className="my-4 flex items-center gap-2 text-accent-green font-semibold"><MapPin className="size-4" />{t("atlas")}</Link>
+      <CheckinHistory entries={data.checkins} />
+
+      {insight && <p className="my-4 border-l-2 border-accent-purple pl-3 text-sm text-text-secondary">{t("flavorInsight", insight)}</p>}
 
       {taste.favoriteType && (
         <section className="mb-6">
@@ -205,16 +200,20 @@ export default function ProfilePage() {
         </section>
       )}
 
-      {data.wishlist.length > 0 && (
-        <section className="mb-6">
+      {[{ title: t("favorites"), ids: data.favorites }, { title: t("wantExplore"), ids: data.wishlist }].map(({ title, ids }) => ids.length > 0 && (
+        <section key={title} className="mb-6">
           <h2 className="text-lg font-bold mb-3 flex items-center gap-2">
             <Heart className="w-5 h-5 text-accent-love" />
-            {t("wantExplore")}
+            {title}
           </h2>
           <div className="flex flex-col gap-2">
-            {data.wishlist.map((id) => {
-              const strain = strains.find((item) => item.id === id);
-              if (!strain) return null;
+            {ids.map((id) => {
+              const strain = catalog.find((item) => item.id === id);
+              if (!strain) return (
+                <Link key={id} href={"/strains/" + encodeURIComponent(id)} className="glass-card p-3 text-sm">
+                  {data.checkins.find(entry => entry.strainId === id)?.strainName || id.replaceAll("-", " ")}
+                </Link>
+              );
 
               return (
                 <Link
@@ -234,13 +233,12 @@ export default function ProfilePage() {
                       {strain.type}
                     </span>
                   </div>
-                  <span className="text-accent-green text-xs font-bold">{t("referenceThc", { thc: strain.thc })}</span>
                 </Link>
               );
             })}
           </div>
         </section>
-      )}
+      ))}
 
       <section className="mb-6">
         <div className="flex items-center justify-between mb-3">
@@ -289,49 +287,6 @@ export default function ProfilePage() {
           </div>
         </section>
       )}
-
-      <section className="mb-6">
-        <h2 className="text-lg font-bold mb-3 flex items-center gap-2">
-          <Leaf className="w-5 h-5 text-accent-purple" />
-          {t("recentActivity")}
-        </h2>
-        {data.checkins.length > 0 ? (
-          <div className="flex flex-col gap-2">
-            {data.checkins.slice(0, 10).map((checkin) => (
-              <div key={checkin.id} className="glass-card rounded-xl p-3 flex items-center gap-3">
-                <span className="w-8 h-8 rounded-lg bg-accent-purple/10 flex items-center justify-center text-sm font-bold text-accent-purple">
-                  {checkin.strainName.charAt(0)}
-                </span>
-                <div className="flex-1 min-w-0">
-                  <p className="font-semibold text-sm">{checkin.strainName}</p>
-                  {checkin.review && <p className="text-text-muted text-xs line-clamp-1">{checkin.review}</p>}
-                </div>
-                <div className="flex flex-col items-end gap-0.5">
-                  <div className="flex gap-0.5">
-                    {Array.from({ length: checkin.rating }).map((_, index) => (
-                      <span key={index} className="text-accent-green text-[10px]">★</span>
-                    ))}
-                  </div>
-                  <span className="text-text-muted text-[10px]">
-                    {new Date(checkin.createdAt).toLocaleDateString(locale, { month: "short", day: "numeric" })}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="text-center py-10">
-            <div className="w-16 h-16 mx-auto mb-3 animate-float">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/wizl-book.webp" alt="WIZL Book" className="w-full h-full object-contain" />
-            </div>
-            <p className="text-text-secondary text-sm italic mb-3">{emptyWisdom}</p>
-            <Link href="/checkin" className="text-accent-green text-sm font-semibold">
-              {t("firstScan")} →
-            </Link>
-          </div>
-        )}
-      </section>
 
       <section>
         <h2 className="text-lg font-bold mb-3 flex items-center gap-2">

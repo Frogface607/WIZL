@@ -2,12 +2,12 @@
 
 import { useState, useRef, useEffect } from "react";
 import { useTranslations, useLocale } from "next-intl";
-import { useRouter } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import { getUserData, incrementScans, getScansRemaining } from "@/lib/store";
-import { fetchStrains } from "@/lib/strains-db";
-import { Strain } from "@/types";
+import { findNameMatches, findStrainByName } from "@/lib/strains-db";
 import { ArrowLeft, Search, Camera, Zap, Droplets, Link2, ScanLine, ShieldCheck } from "lucide-react";
-import { getRandomWisdom, type WisdomLocale } from "@/lib/wizl-wisdoms";
+import type { WisdomLocale } from "@/lib/wizl-wisdoms";
+import AdventureScene from "@/components/AdventureScene";
 import { trackEvent } from "@/lib/analytics";
 
 interface ScanResult {
@@ -22,7 +22,8 @@ interface ScanResult {
   best_for: string;
   similar_strains: string[];
   _demo?: boolean;
-  _provider?: "openai" | "openrouter";
+  _provider?: "openai";
+  catalogId?: string;
 }
 
 const confidenceColors = {
@@ -78,6 +79,7 @@ export default function ScanPage() {
   const t = useTranslations("scan");
   const locale = useLocale() as WisdomLocale;
   const router = useRouter();
+  const photoRef = useRef<HTMLDetailsElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<"idle" | "loading" | "result">("idle");
   const [result, setResult] = useState<ScanResult | null>(null);
@@ -85,21 +87,28 @@ export default function ScanPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [preview, setPreview] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [lookupName, setLookupName] = useState("");
+  const manualCheckin = lookupName ? { pathname: "/checkin", query: { name: lookupName } } as const : "/checkin";
   const [scansLeft, setScansLeft] = useState(5);
-  const [strains, setStrains] = useState<Strain[]>([]);
+
 
   useEffect(() => {
+    if (window.location.hash === "#photo" && photoRef.current) photoRef.current.open = true;
     queueMicrotask(() => {
+      const initialName = new URLSearchParams(window.location.search).get("name");
+      if (initialName) setSearchQuery(initialName.slice(0, 120));
       const userData = getUserData();
       setScansLeft(getScansRemaining(userData));
     });
-    fetchStrains().then(setStrains);
+
   }, []);
 
   const handleScan = async (image?: string, text?: string, source: "photo" | "description" | "name_search_api" | "similar_strain" = image ? "photo" : "description") => {
+    if (source !== "name_search_api") setLookupName("");
     if (getScansRemaining(getUserData()) <= 0) {
       trackEvent("scan_limit_reached", { source });
       setError(t("dailyLimit"));
+      setMode("idle");
       return;
     }
 
@@ -115,6 +124,7 @@ export default function ScanPage() {
     try {
       const res = await fetch("/api/scan", {
         method: "POST",
+        signal: AbortSignal.timeout(40_000),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           image: image || undefined,
@@ -125,9 +135,9 @@ export default function ScanPage() {
 
       const data = await res.json();
 
-      if (data.error) {
+      if (!res.ok || data.error || data._demo) {
         trackEvent("scan_failed", { source, reason: "api_error" });
-        setError(data.error);
+        setError(res.status === 429 ? t("networkLimit") : t("readerUnavailable"));
         setMode("idle");
         return;
       }
@@ -145,22 +155,33 @@ export default function ScanPage() {
       setScansLeft(getScansRemaining(getUserData()));
     } catch {
       trackEvent("scan_failed", { source, reason: "connection_error" });
-      setError("Connection error. Please try again.");
+      setError(t("readerUnavailable"));
       setMode("idle");
     }
   };
 
-  const handleNameSearch = () => {
-    if (!searchQuery.trim()) return;
-
-    const query = searchQuery.trim().toLowerCase();
-    trackEvent("strain_search_submitted", {
-      surface: "scan",
-      query_length: query.length,
-    });
-    const found = strains.find(
-      (s) => s.name.toLowerCase() === query || s.id === query.replace(/\s+/g, "-")
-    );
+  const handleNameSearch = async (name = searchQuery) => {
+    const query = name.trim();
+    if (!query) return;
+    setLookupName(query);
+    setSearchQuery(query);
+    setPreview(null);
+    setError(null);
+    setMode("loading");
+    trackEvent("strain_search_submitted", { surface: "scan", query_length: query.length });
+    let matches;
+    try { matches = await findNameMatches(query); }
+    catch {
+      setError(t("bookUnavailable"));
+      setMode("idle");
+      return;
+    }
+    if (matches.length > 1) {
+      setMode("idle");
+      router.push({ pathname: "/strains", query: { q: query } });
+      return;
+    }
+    const found = matches[0];
 
     if (found) {
       trackEvent("scan_completed", {
@@ -172,20 +193,21 @@ export default function ScanPage() {
       // Found locally -- show as result directly
       setResult({
         name: found.name,
+        catalogId: found.id,
         confidence: "high",
         type: found.type,
-        thc_range: `${found.thc}%`,
-        cbd_range: `${found.cbd}%`,
+        thc_range: "Unknown",
+        cbd_range: "Unknown",
         effects: found.effects,
         flavors: found.flavors,
         description: found.description,
-        best_for: found.effects.slice(0, 2).join(", "),
+        best_for: "",
         similar_strains: [],
       });
       setMode("result");
     } else {
       // Not found locally -- call API
-      handleScan(undefined, searchQuery.trim(), "name_search_api");
+      await handleScan(undefined, query, "name_search_api");
     }
   };
 
@@ -193,6 +215,7 @@ export default function ScanPage() {
     const file = event.target.files?.[0];
     if (!file) return;
 
+    setLookupName("");
     setError(null);
 
     try {
@@ -220,16 +243,15 @@ export default function ScanPage() {
     setResult(null);
     setPreview(null);
     setDescription("");
+    setLookupName("");
     setSearchQuery("");
     setError(null);
   };
 
-  const handleSaveCheckin = () => {
+  const handleSaveCheckin = async () => {
     if (!result) return;
 
-    const matched = strains.find(
-      (s) => s.name.toLowerCase() === result.name.toLowerCase()
-    );
+    const matched = result.catalogId || (await findStrainByName(result.name).catch(() => null))?.id;
     trackEvent("scan_save_checkin_clicked", {
       matched: Boolean(matched),
       confidence: result.confidence,
@@ -238,23 +260,20 @@ export default function ScanPage() {
     });
 
     if (matched) {
-      router.push(`/checkin?strain=${matched.id}`);
+      router.push(`/checkin?strain=${encodeURIComponent(matched)}`);
       return;
     }
 
-    sessionStorage.setItem(
-      "wizl-scan-pending",
-      JSON.stringify({
-        id: `scan-${Date.now()}`,
+    try {
+      sessionStorage.setItem("wizl-scan-pending", JSON.stringify({
+        id: `scan-${result.name.trim().toLowerCase()}`,
         name: result.name,
         type: result.type,
-        thc_range: result.thc_range,
-        cbd_range: result.cbd_range,
-        effects: result.effects,
-        flavors: result.flavors,
-        description: result.description,
-      }),
-    );
+      }));
+    } catch {
+      router.push({ pathname: "/checkin", query: { name: result.name } });
+      return;
+    }
     router.push("/checkin?scan=1");
   };
 
@@ -262,42 +281,12 @@ export default function ScanPage() {
   if (mode === "loading") {
     return (
       <div className="max-w-lg mx-auto px-4 pb-24 pt-8">
-        <div className="text-center py-20">
-          <div className="relative w-24 h-24 mx-auto mb-6 animate-float">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/wizl-book.webp"
-              alt="WIZL"
-              className="w-full h-full object-contain"
-            />
-            <span
-              className="absolute -top-1 right-2 w-1.5 h-1.5 rounded-full bg-accent-green animate-firefly"
-              style={{ animationDelay: "0.3s" }}
-            />
-            <span
-              className="absolute bottom-2 -left-1 w-1 h-1 rounded-full bg-accent-green animate-firefly"
-              style={{ animationDelay: "1.1s" }}
-            />
-          </div>
-          <h2 className="text-xl font-black gradient-text mb-2">
-            {t("analyzing")}
-          </h2>
-          <p className="text-text-muted text-sm italic max-w-[260px] mx-auto">
-            {getRandomWisdom("scanning", { locale })}
-          </p>
-          <div className="flex justify-center gap-1 mt-4">
-            {[0, 1, 2].map((i) => (
-              <div
-                key={i}
-                className="w-2 h-2 rounded-full bg-accent-green animate-pulse-soft"
-                style={{ animationDelay: `${i * 200}ms` }}
-              />
-            ))}
-          </div>
+        <div>
+          <AdventureScene scene="searching" title={preview ? t("analyzing") : undefined} />
           {preview && (
             <div className="mt-6 mx-auto w-32 h-32 rounded-2xl overflow-hidden border border-border">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={preview} alt="Scanning" className="w-full h-full object-cover opacity-60" />
+              <img src={preview} alt="" className="w-full h-full object-cover" />
             </div>
           )}
         </div>
@@ -374,10 +363,10 @@ export default function ScanPage() {
             </p>
           </div>
 
-          <div className="bg-bg-primary/50 rounded-xl p-3">
+          {result.best_for && <div className="bg-bg-primary/50 rounded-xl p-3">
             <p className="text-xs text-text-muted mb-1">{t("whatToVerify")}</p>
             <p className="text-sm text-text-primary">{result.best_for}</p>
-          </div>
+          </div>}
 
           {result._demo && (
             <div className="mt-3 bg-accent-orange/10 rounded-xl p-3 border border-accent-orange/20">
@@ -422,35 +411,14 @@ export default function ScanPage() {
         {result.similar_strains.length > 0 && (
           <div className="glass-card rounded-2xl p-5 mb-6">
             <h3 className="font-bold mb-3 flex items-center gap-2">
-              <Link2 className="w-4 h-4 text-text-secondary" /> Similar Strains
+              <Link2 className="w-4 h-4 text-text-secondary" /> {t("similarStrains")}
             </h3>
             <div className="flex flex-wrap gap-2">
               {result.similar_strains.map((strain) => {
-                const localStrain = strains.find(
-                  (s) => s.name.toLowerCase() === strain.toLowerCase() || s.id === strain.toLowerCase().replace(/\s+/g, "-")
-                );
                 return (
                   <button
                     key={strain}
-                    onClick={() => {
-                      if (localStrain) {
-                        setResult({
-                          name: localStrain.name,
-                          confidence: "high",
-                          type: localStrain.type,
-                          thc_range: `${localStrain.thc}%`,
-                          cbd_range: `${localStrain.cbd}%`,
-                          effects: localStrain.effects,
-                          flavors: localStrain.flavors,
-                          description: localStrain.description,
-                          best_for: localStrain.effects.slice(0, 2).join(", "),
-                          similar_strains: [],
-                        });
-                      } else {
-                        setSearchQuery(strain);
-                        handleScan(undefined, strain, "similar_strain");
-                      }
-                    }}
+                    onClick={() => void handleNameSearch(strain)}
                     className="px-3 py-1.5 rounded-full bg-accent-green/10 text-accent-green text-sm font-medium border border-accent-green/20 hover:bg-accent-green/20 transition-colors cursor-pointer"
                   >
                     {strain}
@@ -478,6 +446,7 @@ export default function ScanPage() {
               {t("tryClearerLabel")}
             </button>
           )}
+          {result.type === "unknown" && <Link href={manualCheckin} className="flex-1 py-3 text-center text-accent-green font-semibold">{t("manualCheckin")}</Link>}
           {result.type !== "unknown" && (
             <button
               onClick={reset}
@@ -498,26 +467,27 @@ export default function ScanPage() {
         <ScanLine className="w-12 h-12 text-accent-green mx-auto mb-3 animate-float" />
         <h1 className="text-2xl font-black gradient-text mb-1">{t("title")}</h1>
         <p className="text-text-secondary text-sm">{t("subtitle")}</p>
-        <p className="text-text-muted text-xs mt-2 max-w-[310px] mx-auto">
-          {t("photoCaution")}
-        </p>
+
       </div>
 
       {error && (
         <div className="glass-card rounded-2xl p-4 mb-6 border border-red-500/20 bg-red-500/5">
-          <p className="text-red-400 text-sm">{error}</p>
+          <p role="alert" className="text-red-400 text-sm">{error}</p>
+          <Link href={manualCheckin} className="inline-flex py-2 text-sm text-accent-green font-semibold">{t("manualCheckin")}</Link>
         </div>
       )}
 
       {/* Search by strain name -- PRIMARY */}
       <div className="mb-6">
-        <label className="text-text-secondary text-sm font-medium mb-2 block">
+        <label htmlFor="lookup-name" className="text-text-secondary text-sm font-medium mb-2 block">
           {t("searchByName")}
         </label>
         <div className="relative">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted" />
           <input
-            type="text"
+            id="lookup-name"
+            maxLength={120}
+            type="search"
             placeholder={t("searchPlaceholder")}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -526,7 +496,7 @@ export default function ScanPage() {
           />
         </div>
         <button
-          onClick={handleNameSearch}
+          onClick={() => void handleNameSearch()}
           disabled={!searchQuery.trim()}
           className={`w-full mt-3 py-3 rounded-2xl font-bold transition-all flex items-center justify-center gap-2 ${
             searchQuery.trim()
@@ -538,12 +508,9 @@ export default function ScanPage() {
         </button>
       </div>
 
-      {/* Divider */}
-      <div className="flex items-center gap-4 mb-6">
-        <div className="flex-1 h-px bg-border" />
-        <span className="text-text-muted text-xs">{t("orScan")}</span>
-        <div className="flex-1 h-px bg-border" />
-      </div>
+      <details id="photo" ref={photoRef} className="mb-5">
+        <summary className="cursor-pointer text-accent-green py-3">{t("orScan")}</summary>
+        <p className="text-xs text-text-muted mb-3">{t("photoCaution")}</p>
 
       {/* Photo upload area */}
       <div className="mb-6">
@@ -595,11 +562,12 @@ export default function ScanPage() {
         </button>
       </div>
 
+      </details>
       <div className="border-y border-border py-4 text-center">
         <p className="text-text-secondary text-sm font-medium">
-          {scansLeft} AI read{scansLeft !== 1 ? "s" : ""} left today
+          {t("leftToday", { count: scansLeft })}
         </p>
-        <p className="text-text-muted text-xs mt-1">The Book and field notes stay free.</p>
+
       </div>
     </div>
   );
