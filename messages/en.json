@@ -165,7 +165,6 @@
     "notifications": "Notifications",
     "language": "Language",
     "privacy": "Privacy",
-    "subscription": "WIZL Club",
     "exportData": "Export Field Notes",
     "traveler": "WIZL Traveler",
     "started": "Started {date}",
@@ -248,16 +247,8 @@
     "valueHonestyDesc": "No tricks, just vibes",
     "valueFreedom": "Freedom",
     "valueFreedomDesc": "To explore and discover",
-    "supportTitle": "Support the Adventure",
-    "supportDesc": "WIZL stays free while the supporter club is designed and compliance-reviewed. No payment is being collected now.",
-    "supportCta": "See the Club plan",
     "followTitle": "Follow the Journey",
     "followSoon": "The official channels will be linked when they are live."
-  },
-  "pro": {
-    "title": "WIZL Club",
-    "status": "Payments are paused",
-    "description": "The app is free while supporter benefits and an approved payment route are prepared."
   },
   "scan": {
     "similarStrains": "Similar strains",
@@ -296,7 +287,6 @@
     "leftToday": "{count} AI lookups left today"
   },
   "common": {
-    "pro": "CLUB",
     "free": "Free",
     "mo": "/year",
     "switchLanguage": "Switch language ({language})"

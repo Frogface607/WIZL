@@ -165,7 +165,6 @@
     "notifications": "การแจ้งเตือน",
     "language": "ภาษา",
     "privacy": "ความเป็นส่วนตัว",
-    "subscription": "WIZL Club",
     "exportData": "ส่งออกบันทึก",
     "traveler": "นักเดินทาง WIZL",
     "started": "เริ่มเมื่อ {date}",
@@ -248,16 +247,8 @@
     "valueHonestyDesc": "ไม่มีลูกเล่น แค่ความจริงใจ",
     "valueFreedom": "อิสรภาพ",
     "valueFreedomDesc": "เพื่อสำรวจและค้นพบ",
-    "supportTitle": "สนับสนุนการผจญภัย",
-    "supportDesc": "WIZL ยังใช้งานฟรีระหว่างที่ออกแบบสิทธิประโยชน์ของ Club และตรวจสอบข้อกำหนด การชำระเงินยังไม่เปิดในตอนนี้",
-    "supportCta": "ดูแผน WIZL Club",
     "followTitle": "ติดตามการเดินทาง",
     "followSoon": "ช่องทางอย่างเป็นทางการจะเชื่อมต่อเมื่อพร้อมใช้งาน"
-  },
-  "pro": {
-    "title": "WIZL Club",
-    "status": "การชำระเงินถูกพักไว้",
-    "description": "แอปยังใช้งานฟรีระหว่างที่เตรียมสิทธิประโยชน์สำหรับผู้สนับสนุนและช่องทางชำระเงินที่ได้รับอนุมัติ"
   },
   "scan": {
     "similarStrains": "สายพันธุ์ที่คล้ายกัน",
@@ -296,7 +287,6 @@
     "leftToday": "วันนี้ใช้ AI ได้อีก {count} ครั้ง"
   },
   "common": {
-    "pro": "CLUB",
     "free": "ฟรี",
     "mo": "/ปี",
     "switchLanguage": "เปลี่ยนภาษา ({language})"

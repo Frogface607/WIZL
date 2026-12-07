@@ -1,7 +1,6 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Link } from "@/i18n/navigation";
 
 export default function AboutPage() {
   const tb = useTranslations("brand");
@@ -118,20 +117,6 @@ export default function AboutPage() {
             <p className="text-text-muted text-[10px]">{v.desc}</p>
           </div>
         ))}
-      </div>
-
-      {/* Support CTA */}
-      <div className="glass-card rounded-2xl p-6 mb-6 text-center border border-accent-love/20 glow-love">
-        <h3 className="font-bold mb-2">{t("supportTitle")}</h3>
-        <p className="text-text-secondary text-xs leading-relaxed mb-4">
-          {t("supportDesc")}
-        </p>
-        <Link
-          href="/pro"
-          className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-accent-green text-black font-bold hover:brightness-110 transition-all glow-green"
-        >
-          {t("supportCta")}
-        </Link>
       </div>
 
     </div>

@@ -8,11 +8,11 @@ const pageChecks = [
   { path: "/en/map", mustInclude: ["My places"], mustExclude: ["Find cannabis shops nearby"] },
   { path: "/en/checkin", mustInclude: ["New check-in"] },
   { path: "/en/profile", mustInclude: ["Your field notes stay in this browser"] },
-  { path: "/en/pro", mustInclude: ["Payments are paused"], mustExclude: ["Join Club - $4.20"] },
+  { path: "/th/profile", mustInclude: ["WIZL"] },
   { path: "/en/about", mustInclude: ["Hello world.", "This time, WIZL is going into the world."] },
   { path: "/en/privacy", mustInclude: ["does not require an account"] },
   { path: "/robots.txt", mustInclude: ["sitemap"] },
-  { path: "/sitemap.xml", mustInclude: ["/en/strains/"], mustExclude: ["/en/map", "/en/shop"] }
+  { path: "/sitemap.xml", mustInclude: ["/en/strains/"], mustExclude: ["/en/map", "/en/shop", "/en/pro</loc>", "/th/pro</loc>"] }
 ];
 
 function withTimeout() {
@@ -73,7 +73,7 @@ for (const check of pageChecks) {
   }
 
   const missing = check.mustInclude.filter((needle) => !text.includes(needle));
-  const forbidden = (check.mustExclude || []).filter((needle) => text.includes(needle));
+  const forbidden = [...(check.mustExclude || []), "WIZL Club", "$4.20", ">CLUB<", "/api/checkout"].filter((needle) => text.includes(needle));
   const hasCyrillic = /[\u0400-\u04FF]/.test(text);
 
   if (missing.length > 0 || forbidden.length > 0 || hasCyrillic) {
@@ -103,18 +103,20 @@ for (const check of pageChecks) {
   }
 }
 
-{
-  const { response, text } = await fetchText("/api/checkout", { method: "POST" });
-  let data = {};
-  try {
-    data = JSON.parse(text);
-  } catch {}
-
-  if (response.status !== 410 || data.code !== "CHECKOUT_PAUSED") {
-    fail(`BAD checkout pause: ${response.status}/${data.code || "missing"}`);
-  } else {
-    console.log("OK checkout is paused");
+for (const locale of ["en", "th"]) {
+  for (const page of ["pro", "pricing", "refund"]) {
+    const from = `/${locale}/${page}`;
+    const r = await followRedirects(from);
+    if (r.chain.length < 2 || r.finalStatus !== 200 || new URL(r.finalUrl).pathname !== `/${locale}/strains`) {
+      fail(`BAD retired link: ${from}`);
+    } else console.log(`OK ${from} -> /${locale}/strains`);
   }
+}
+
+for (const method of ["GET", "POST"]) {
+  const { response } = await fetchText("/api/checkout", { method, redirect: "manual" });
+  if (![404, 405, 410].includes(response.status)) fail(`BAD retired checkout: ${method} ${response.status}`);
+  else console.log(`OK no checkout: ${method} ${response.status}`);
 }
 
 async function scan(description) {

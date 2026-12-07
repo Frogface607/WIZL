@@ -48,9 +48,9 @@ export default function TermsPage() {
         </section>
 
         <section>
-          <h2 className="text-lg font-bold text-text-primary mb-2">Club and payments</h2>
+          <h2 className="text-lg font-bold text-text-primary mb-2">Free access</h2>
           <p>
-            WIZL Club payments and paid access are not active. Any displayed future price or benefit is a product idea, not a current sale or guarantee. If a paid offer launches, the provider, price, benefits, renewal terms, and refund policy will be shown before payment.
+            WIZL is free to use. AI features have usage limits.
           </p>
         </section>
 

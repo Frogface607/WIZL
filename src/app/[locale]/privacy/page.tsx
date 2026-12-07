@@ -49,9 +49,9 @@ export default function PrivacyPage() {
         </section>
 
         <section>
-          <h2 className="text-lg font-bold text-text-primary mb-2">Accounts and payments</h2>
+          <h2 className="text-lg font-bold text-text-primary mb-2">Account data</h2>
           <p>
-            Account sync and paid Club access are not active. WIZL does not currently collect account passwords or payment-card details. If either feature launches, this policy and the checkout disclosure will be updated before collection begins.
+            WIZL does not require an account or collect passwords or payment-card details.
           </p>
         </section>
 

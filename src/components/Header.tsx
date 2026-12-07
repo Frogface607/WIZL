@@ -21,9 +21,6 @@ export default function Header() {
             {header("story")}
           </Link>
           <LanguageSwitcher />
-          <Link href="/pro" className="pro-badge px-2.5 py-0.5 rounded-full text-[10px] font-bold text-black">
-            {t("common.pro")}
-          </Link>
         </div>
       </div>
     </header>

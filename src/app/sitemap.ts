@@ -10,7 +10,6 @@ const corePaths = [
   "/scan",
   "/strains",
   "/checkin",
-  "/pro",
   "/privacy",
   "/terms",
 ];

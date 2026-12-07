@@ -9,7 +9,6 @@ import { fetchStrains } from "@/lib/strains-db";
 import { Link } from "@/i18n/navigation";
 import {
   ChevronRight,
-  Crown,
   HardDrive,
   Heart,
   MapPin,
@@ -81,7 +80,6 @@ export default function ProfilePage() {
       : "—";
 
   const settingsItems = [
-    { icon: Crown, label: t("subscription"), href: "/pro" as const },
     { icon: Shield, label: t("privacy"), href: "/privacy" as const },
   ];
 

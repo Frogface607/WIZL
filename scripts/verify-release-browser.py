@@ -4,6 +4,7 @@ import json
 import socket
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import monotonic
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
@@ -60,6 +61,11 @@ def verify(browser, base, locale, viewport, backup, pictures):
         if pictures:
             panel.screenshot(path=pictures / f"{locale}-{frame}.png")
         if endpoint:
+            # A name search shows the scene while the local Book is still loading.
+            deadline = monotonic() + 15
+            while endpoint not in pending and monotonic() < deadline:
+                page.wait_for_timeout(25)
+            assert endpoint in pending, f"No mocked request received for {endpoint}"
             pending.pop(endpoint).fulfill(status=503, content_type="application/json", body='{"error":"unavailable"}')
 
     def transfer(page):

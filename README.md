@@ -18,7 +18,7 @@ WIZL does not sell cannabis, arrange purchases, or claim that a flower photo can
 - Account sync: not active
 - Field-note storage: browser local storage on the current device
 - AI reads: five per device per day, with a best-effort server network limit
-- WIZL Club checkout: paused pending provider and compliance approval
+- The Book, personal journal and companion are free; no checkout or subscription.
 - Private Atlas: optional place names on device; there is no public shop directory
 
 ## Stack
