@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslations, useLocale } from "next-intl";
 import { CheckinHistory } from "@/components/CheckinHistory";
+import JournalStrainLink from "@/components/JournalStrainLink";
 import JournalTransfer from "@/components/JournalTransfer";
 import { fetchStrains } from "@/lib/strains-db";
 import { Link } from "@/i18n/navigation";
@@ -46,6 +47,7 @@ export default function ProfilePage() {
   const t = useTranslations("profile");
   const locale = useLocale();
   const [catalog, setCatalog] = useState(strains);
+  const catalogById = useMemo(() => new Map(catalog.map(s => [s.id, s])), [catalog]);
   const [data, setData] = useState<UserData>(INITIAL_USER_DATA);
   const unlocked: Achievement[] = getUnlockedAchievements(data);
   const insight = getFlavorInsight(data.checkins, catalog);
@@ -61,16 +63,15 @@ export default function ProfilePage() {
 
   const uniqueStrains = getUniqueStrainCount(data);
   const unlockedIds = new Set(unlocked.map((achievement) => achievement.id));
-  const strainFrequency: Record<string, { name: string; count: number }> = Object.create(null);
+  const strainFrequency = new Map<string, { entry: UserData["checkins"][number]; count: number }>();
 
   data.checkins.forEach((checkin) => {
-    if (!strainFrequency[checkin.strainId]) {
-      strainFrequency[checkin.strainId] = { name: checkin.strainName, count: 0 };
-    }
-    strainFrequency[checkin.strainId].count += 1;
+    const group = strainFrequency.get(checkin.strainId);
+    if (group) group.count += 1;
+    else strainFrequency.set(checkin.strainId, { entry: checkin, count: 1 });
   });
 
-  const topStrains = Object.values(strainFrequency)
+  const topStrains = [...strainFrequency.values()]
     .sort((a, b) => b.count - a.count)
     .slice(0, 5);
 
@@ -131,7 +132,7 @@ export default function ProfilePage() {
       </div>
 
       <Link href="/map" className="my-4 flex items-center gap-2 text-accent-green font-semibold"><MapPin className="size-4" />{t("atlas")}</Link>
-      <CheckinHistory entries={data.checkins} />
+      <CheckinHistory entries={data.checkins} catalog={catalogById} />
 
       {insight && <p className="my-4 border-l-2 border-accent-purple pl-3 text-sm text-text-secondary">{t("flavorInsight", insight)}</p>}
 
@@ -208,17 +209,18 @@ export default function ProfilePage() {
           </h2>
           <div className="flex flex-col gap-2">
             {ids.map((id) => {
-              const strain = catalog.find((item) => item.id === id);
-              if (!strain) return (
-                <Link key={id} href={"/strains/" + encodeURIComponent(id)} className="glass-card p-3 text-sm">
-                  {data.checkins.find(entry => entry.strainId === id)?.strainName || id.replaceAll("-", " ")}
-                </Link>
-              );
+              const strain = catalogById.get(id);
+              if (!strain) {
+                const note = strainFrequency.get(id)?.entry;
+                return <div key={id} className="relative glass-card p-3 text-sm">
+                  {note ? <JournalStrainLink entry={note} /> : <span className="break-words">{id.replaceAll("-", " ")}</span>}
+                </div>;
+              }
 
               return (
                 <Link
                   key={id}
-                  href={"/strains/" + id}
+                  href={"/strains/" + encodeURIComponent(id)}
                   className="glass-card rounded-xl p-3 flex items-center gap-3 hover:bg-bg-card-hover transition-all"
                 >
                   <div
@@ -274,14 +276,14 @@ export default function ProfilePage() {
             {t("mostLogged")}
           </h2>
           <div className="flex flex-col gap-2">
-            {topStrains.map((strain, index) => (
-              <div key={strain.name} className="glass-card rounded-xl p-3 flex items-center gap-3">
+            {topStrains.map(({ entry, count }, index) => (
+              <div key={entry.strainId} className="relative glass-card rounded-xl p-3 flex items-center gap-3">
                 <span className="text-text-muted text-xs font-bold w-5">#{index + 1}</span>
                 <span className="w-8 h-8 rounded-lg bg-accent-green/10 flex items-center justify-center text-sm font-bold text-accent-green">
-                  {strain.name.charAt(0)}
+                  {entry.strainName.charAt(0)}
                 </span>
-                <span className="flex-1 font-semibold text-sm">{strain.name}</span>
-                <span className="text-accent-green text-xs font-bold">{t("loggedCount", { count: strain.count })}</span>
+                <div className="min-w-0 flex-1 text-sm"><JournalStrainLink entry={entry} catalogId={catalogById.get(entry.strainId)?.id} /></div>
+                <span className="text-accent-green text-xs font-bold">{t("loggedCount", { count })}</span>
               </div>
             ))}
           </div>

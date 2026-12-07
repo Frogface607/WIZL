@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { getUserData, type UserCheckin } from "@/lib/store";
 import { moods } from "@/data/strains";
+import JournalStrainLink from "./JournalStrainLink";
 
 export function StrainHistory({ strainId }: { strainId: string }) {
   const [entries, setEntries] = useState<UserCheckin[]>([]);
@@ -14,7 +15,7 @@ export function StrainHistory({ strainId }: { strainId: string }) {
   return <CheckinHistory entries={entries} strainId={strainId} />;
 }
 
-export function CheckinHistory({ entries, strainId }: { entries: UserCheckin[]; strainId?: string }) {
+export function CheckinHistory({ entries, strainId, catalog }: { entries: UserCheckin[]; strainId?: string; catalog?: ReadonlyMap<string, { id: string }> }) {
   const t = useTranslations("checkin");
   const locale = useLocale();
   const [limit, setLimit] = useState(10);
@@ -32,9 +33,10 @@ export function CheckinHistory({ entries, strainId }: { entries: UserCheckin[]; 
       {!!entries.length && !matches.length && <p role="status" className="py-4 text-sm text-text-muted">{t("noMatches")}</p>}
       {matches.slice(0, limit).map((entry) => {
         const mood = moods.find((item) => item.value === entry.mood);
-        return <article key={entry.id} className="border-b border-border py-3">
+        return <article key={entry.id} className="relative border-b border-border py-3">
           <div className="flex justify-between items-baseline gap-2">
-            <strong className="break-words min-w-0">{entry.strainName}</strong>
+            {strainId ? <strong className="break-words min-w-0">{entry.strainName}</strong> :
+              <JournalStrainLink entry={entry} catalogId={catalog?.get(entry.strainId)?.id} />}
             <span className="text-accent-green shrink-0">{entry.rating}/5</span>
           </div>
           <div className="text-xs text-text-muted mt-1">

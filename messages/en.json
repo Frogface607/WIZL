@@ -118,6 +118,8 @@
     "rating": "Rate {rating} out of 5",
     "saveError": "Your browser couldn't save this check-in. Keep this page open and check available storage.",
     "journal": "My check-ins",
+    "savedNote": "Private field note",
+    "closeNote": "Close note",
     "loading": "Opening the Book…",
     "fromBook": "From the Book",
     "matches": "{count} matches",
